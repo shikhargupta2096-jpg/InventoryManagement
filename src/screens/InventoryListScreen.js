@@ -1,202 +1,475 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput } from 'react-native';
-import { theme } from '../utils/theme';
-import { db } from '../config/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TextInput,
+  TouchableOpacity,
+  RefreshControl,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '../context/ThemeContext';
+import { getStockStatus } from '../utils/constants';
+import { useInventory } from '../context/InventoryContext';
+import { useToast } from '../context/ToastContext';
+import ProductCard from '../components/ProductCard';
+import ProductGridCard from '../components/ProductGridCard';
+import SkeletonList from '../components/SkeletonList';
+import EmptyState from '../components/EmptyState';
+import SlidingChipGroup from '../components/SlidingChipGroup';
+import StockAdjustModal from '../components/StockAdjustModal';
 
-export default function InventoryListScreen({ navigation }) {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+const SORT_OPTIONS = [
+  { key: 'name', label: 'A–Z' },
+  { key: 'stock_asc', label: 'Stock ↑' },
+  { key: 'value_desc', label: 'Value ↓' },
+];
+
+export default function InventoryListScreen({ navigation, route }) {
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const { products, categories, loading, refresh, adjustStock, setStock } =
+    useInventory();
+  const { showToast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeFilter, setActiveFilter] = useState(
+    route?.params?.initialCategory || 'ALL'
+  );
+  const [sortIndex, setSortIndex] = useState(0);
+  const [viewMode, setViewMode] = useState('list');
+  const [stockModalProduct, setStockModalProduct] = useState(null);
 
-  // Fetch from Firebase (mock fallback if unconfigured)
+  const isGrid = viewMode === 'grid';
+
+  const handleAdjustStock = (id, delta) => {
+    const item = products.find((p) => p.id === id);
+    const prevStock = Number(item?.stock) || 0;
+    const nextStock = Math.max(0, prevStock + delta);
+    adjustStock(id, delta);
+    if (item && prevStock > 0 && nextStock === 0) {
+      showToast({
+        message: `${item.name} marked out of stock`,
+        tone: 'default',
+        actionLabel: 'Undo',
+        onAction: () => setStock(id, prevStock),
+      });
+    }
+  };
+
+  const handleSetStock = async (id, nextValue) => {
+    const item = products.find((p) => p.id === id);
+    const prevStock = Number(item?.stock) || 0;
+    await setStock(id, nextValue);
+    if (item) {
+      showToast({
+        message: `${item.sku}: ${prevStock} → ${nextValue} units`,
+        tone: 'success',
+        actionLabel: 'Undo',
+        onAction: () => setStock(id, prevStock),
+      });
+    }
+  };
+
+  const handleToggleView = () => {
+    Haptics.selectionAsync().catch(() => {});
+    setViewMode((prev) => (prev === 'list' ? 'grid' : 'list'));
+  };
+
   useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const querySnapshot = await getDocs(collection(db, "products"));
-        const productList = [];
-        querySnapshot.forEach((doc) => {
-          productList.push({ id: doc.id, ...doc.data() });
-        });
-        setProducts(productList);
-      } catch (error) {
-        console.warn("Firebase not fully configured. Using mock data.", error);
-        // Fallback mock data
-        setProducts([
-          { id: '1', name: 'Vintage Edison Bulb', sku: 'BLB-ED-01', stock: 150, category: 'Bulb', price: 12.99, minStock: 20 },
-          { id: '2', name: 'Modern LED Chandelier', sku: 'CHN-MD-02', stock: 5, category: 'Fixture', price: 299.99, minStock: 10 },
-          { id: '3', name: 'Industrial Wall Sconce', sku: 'SCN-IND-01', stock: 42, category: 'Fixture', price: 45.00, minStock: 15 },
-        ]);
-      } finally {
-        setLoading(false);
-      }
-    };
+    if (route?.params?.initialCategory) {
+      setActiveFilter(route.params.initialCategory);
+    }
+  }, [route?.params?.initialCategory, route?.params?.filterNonce]);
 
-    fetchProducts();
-  }, []);
-
-  const filteredProducts = products.filter(p => 
-    p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    p.sku.toLowerCase().includes(searchQuery.toLowerCase())
+  const filterChips = useMemo(
+    () => [
+      { key: 'ALL', label: 'All' },
+      { key: 'LOW', label: 'Low Stock' },
+      { key: 'OUT', label: 'Out' },
+      ...categories.map((c) => ({ key: c.key, label: c.label })),
+    ],
+    [categories]
   );
 
-  const renderProductItem = ({ item }) => {
-    const isLowStock = item.stock <= item.minStock;
-    return (
-      <View style={styles.productCard}>
-        <View style={styles.productInfo}>
-          <Text style={styles.productName}>{item.name}</Text>
-          <Text style={styles.productSku}>SKU: {item.sku}</Text>
-          <View style={styles.badgeContainer}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{item.category}</Text>
-            </View>
-          </View>
-        </View>
-        <View style={styles.stockInfo}>
-          <Text style={styles.stockLabel}>Stock</Text>
-          <Text style={[styles.stockValue, isLowStock && styles.lowStockText]}>
-            {item.stock}
-          </Text>
-          {isLowStock && <Text style={styles.lowStockWarning}>Low Stock</Text>}
-        </View>
-      </View>
-    );
+  const activeSort = SORT_OPTIONS[sortIndex];
+
+  const filteredProducts = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
+    const filtered = products.filter((item) => {
+      const status = getStockStatus(item.stock, item.minStock);
+
+      if (activeFilter === 'LOW' && status !== 'low') return false;
+      if (activeFilter === 'OUT' && status !== 'out') return false;
+      if (
+        activeFilter !== 'ALL' &&
+        activeFilter !== 'LOW' &&
+        activeFilter !== 'OUT' &&
+        item.category !== activeFilter
+      ) {
+        return false;
+      }
+
+      if (!query) return true;
+      return (
+        item.name?.toLowerCase().includes(query) ||
+        item.sku?.toLowerCase().includes(query) ||
+        item.finish?.toLowerCase().includes(query) ||
+        item.colorTemp?.toLowerCase().includes(query) ||
+        item.wattage?.toLowerCase().includes(query)
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (activeSort.key === 'stock_asc') {
+        return (Number(a.stock) || 0) - (Number(b.stock) || 0);
+      }
+      if (activeSort.key === 'value_desc') {
+        const valA = (Number(a.stock) || 0) * (Number(a.price) || 0);
+        const valB = (Number(b.stock) || 0) * (Number(b.price) || 0);
+        return valB - valA;
+      }
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }, [products, searchQuery, activeFilter, activeSort.key]);
+
+  const listData = useMemo(() => {
+    if (isGrid && filteredProducts.length % 2 === 1) {
+      return [...filteredProducts, { id: '__grid_spacer__', __spacer: true }];
+    }
+    return filteredProducts;
+  }, [filteredProducts, isGrid]);
+
+  const handleSelectFilter = (key) => {
+    Haptics.selectionAsync().catch(() => {});
+    setActiveFilter(key);
+  };
+
+  const handleCycleSort = () => {
+    Haptics.selectionAsync().catch(() => {});
+    setSortIndex((prev) => (prev + 1) % SORT_OPTIONS.length);
+  };
+
+  const handleEdit = (product) => {
+    navigation.navigate('ProductForm', { product });
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search products or SKUs..."
-          placeholderTextColor={theme.colors.textSecondary}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.header}>
+        <View style={styles.headerLeft}>
+          <Text style={styles.title}>Catalog</Text>
+          <View style={styles.countBadge}>
+            <Text style={[styles.countText, theme.tabular]}>
+              {products.length}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={styles.searchWrapper}>
+        <View style={styles.searchBox}>
+          <Ionicons
+            name="search-outline"
+            size={17}
+            color={theme.colors.textTertiary}
+          />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search name, SKU, finish, 3000K..."
+            placeholderTextColor={theme.colors.textTertiary}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            returnKeyType="search"
+            autoCorrect={false}
+          />
+          {searchQuery.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => setSearchQuery('')}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons
+                name="close-circle"
+                size={17}
+                color={theme.colors.textTertiary}
+              />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </View>
+
+      <View style={styles.chipsOuter}>
+        <SlidingChipGroup
+          horizontal
+          items={filterChips}
+          selectedKey={activeFilter}
+          onSelect={handleSelectFilter}
+          contentContainerStyle={styles.chipsContent}
+          itemStyle={styles.chip}
+          gap={7}
+          renderItem={(chip, isActive) => (
+            <Text style={[styles.chipText, isActive && styles.chipTextActive]}>
+              {chip.label}
+            </Text>
+          )}
         />
       </View>
-      
+
+      <View style={styles.toolbar}>
+        <Text style={[styles.resultCount, theme.tabular]}>
+          {filteredProducts.length}{' '}
+          {filteredProducts.length === 1 ? 'product' : 'products'}
+        </Text>
+        <View style={styles.toolbarActions}>
+          <TouchableOpacity
+            style={styles.sortButton}
+            onPress={handleCycleSort}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name="swap-vertical-outline"
+              size={13}
+              color={theme.colors.textSecondary}
+            />
+            <Text style={styles.sortText}>{activeSort.label}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.viewToggleBtn}
+            onPress={handleToggleView}
+            activeOpacity={0.7}
+            accessibilityLabel={
+              isGrid ? 'Switch to list view' : 'Switch to grid view'
+            }
+          >
+            <Ionicons
+              name={isGrid ? 'list-outline' : 'grid-outline'}
+              size={15}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {loading ? (
-        <Text style={styles.loadingText}>Loading inventory...</Text>
+        <SkeletonList count={6} />
       ) : (
         <FlatList
-          data={filteredProducts}
+          key={viewMode}
+          numColumns={isGrid ? 2 : 1}
+          data={listData}
           keyExtractor={(item) => item.id}
-          renderItem={renderProductItem}
-          contentContainerStyle={styles.listContainer}
+          columnWrapperStyle={isGrid ? styles.gridRow : undefined}
+          renderItem={({ item }) => {
+            if (item.__spacer) {
+              return <View style={styles.gridSpacer} />;
+            }
+            if (isGrid) {
+              return (
+                <ProductGridCard
+                  item={item}
+                  onPress={handleEdit}
+                  onAdjustStock={handleAdjustStock}
+                  onPressStock={setStockModalProduct}
+                />
+              );
+            }
+            return (
+              <ProductCard
+                item={item}
+                onPress={handleEdit}
+                onAdjustStock={handleAdjustStock}
+                onPressStock={setStockModalProduct}
+              />
+            );
+          }}
+          contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={false}
+              onRefresh={refresh}
+              tintColor={theme.colors.primary}
+            />
+          }
+          ListEmptyComponent={
+            <EmptyState
+              icon={
+                searchQuery || activeFilter !== 'ALL'
+                  ? 'search-outline'
+                  : 'cube-outline'
+              }
+              title={
+                searchQuery || activeFilter !== 'ALL'
+                  ? 'No matching products'
+                  : 'Your catalog is empty'
+              }
+              subtitle={
+                searchQuery || activeFilter !== 'ALL'
+                  ? 'Try clearing your search or switching category filters.'
+                  : 'Tap the + button in the bottom right to add your first product.'
+              }
+              actionLabel={
+                searchQuery || activeFilter !== 'ALL'
+                  ? 'Clear filters'
+                  : 'Add Product'
+              }
+              onAction={() => {
+                if (searchQuery || activeFilter !== 'ALL') {
+                  setSearchQuery('');
+                  setActiveFilter('ALL');
+                } else {
+                  navigation.navigate('ProductForm');
+                }
+              }}
+            />
+          }
         />
       )}
-      
-      <TouchableOpacity 
-        style={styles.fab}
-        onPress={() => navigation.navigate('AddProduct')}
-      >
-        <Text style={styles.fabText}>+</Text>
-      </TouchableOpacity>
-    </View>
+
+      <StockAdjustModal
+        product={stockModalProduct}
+        onClose={() => setStockModalProduct(null)}
+        onConfirm={handleSetStock}
+      />
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-  },
-  searchContainer: {
-    padding: theme.spacing.m,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-  },
-  searchInput: {
-    backgroundColor: theme.colors.surface,
-    color: theme.colors.text,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.medium,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  listContainer: {
-    padding: theme.spacing.m,
-  },
-  productCard: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.borderRadius.medium,
-    padding: theme.spacing.m,
-    marginBottom: theme.spacing.m,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  productInfo: {
-    flex: 1,
-  },
-  productName: {
-    color: theme.colors.text,
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: theme.spacing.xs,
-  },
-  productSku: {
-    color: theme.colors.textSecondary,
-    fontSize: 12,
-    marginBottom: theme.spacing.s,
-  },
-  badgeContainer: {
-    flexDirection: 'row',
-  },
-  badge: {
-    backgroundColor: theme.colors.surfaceLight,
-    paddingHorizontal: theme.spacing.s,
-    paddingVertical: 2,
-    borderRadius: theme.borderRadius.small,
-  },
-  badgeText: {
-    color: theme.colors.primary,
-    fontSize: 12,
-  },
-  stockInfo: {
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  stockLabel: {
-    color: theme.colors.textSecondary,
-    fontSize: 12,
-  },
-  stockValue: {
-    color: theme.colors.text,
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  lowStockText: {
-    color: theme.colors.primary,
-  },
-  lowStockWarning: {
-    color: theme.colors.primary,
-    fontSize: 10,
-    marginTop: 2,
-  },
-  loadingText: {
-    color: theme.colors.textSecondary,
-    textAlign: 'center',
-    marginTop: theme.spacing.xl,
-  },
-  fab: {
-    position: 'absolute',
-    bottom: theme.spacing.l,
-    right: theme.spacing.l,
-    backgroundColor: theme.colors.primary,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 4,
-  },
-  fabText: {
-    color: theme.colors.background,
-    fontSize: 24,
-    fontWeight: 'bold',
-  }
-});
+const createStyles = (theme) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: theme.spacing.m,
+      paddingTop: theme.spacing.s,
+      paddingBottom: theme.spacing.sm,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    title: {
+      color: theme.colors.text,
+      fontSize: 28,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -0.6,
+    },
+    countBadge: {
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.borderRadius.pill,
+      paddingHorizontal: 9,
+      paddingVertical: 2,
+      marginTop: 4,
+    },
+    countText: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    searchWrapper: {
+      paddingHorizontal: theme.spacing.m,
+      marginBottom: 10,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: theme.borderRadius.m,
+      paddingHorizontal: 12,
+      height: 42,
+    },
+    searchInput: {
+      flex: 1,
+      color: theme.colors.text,
+      fontSize: 14,
+      paddingVertical: 0,
+    },
+    chipsOuter: {
+      marginBottom: 10,
+    },
+    chipsContent: {
+      paddingHorizontal: theme.spacing.m,
+      gap: 7,
+    },
+    chip: {
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+    },
+    chipText: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    chipTextActive: {
+      color: theme.colors.primary,
+      fontWeight: '600',
+    },
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: theme.spacing.m,
+      paddingBottom: 8,
+    },
+    resultCount: {
+      color: theme.colors.textTertiary,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    toolbarActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    sortButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 8,
+      height: 28,
+      borderRadius: theme.borderRadius.s,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    viewToggleBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: theme.borderRadius.s,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    gridRow: {
+      gap: 10,
+    },
+    gridSpacer: {
+      flex: 1,
+    },
+    sortText: {
+      color: theme.colors.textSecondary,
+      fontSize: 11,
+      fontFamily: theme.fonts.semibold,
+    },
+    listContent: {
+      paddingHorizontal: theme.spacing.m,
+      paddingBottom: 168,
+    },
+  });

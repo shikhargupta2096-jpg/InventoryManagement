@@ -1,59 +1,163 @@
-import React from 'react';
-import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import React, { useMemo, useRef, useState } from 'react';
+import { View } from 'react-native';
+import {
+  NavigationContainer,
+  DarkTheme,
+  DefaultTheme,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import {
+  useFonts,
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+} from '@expo-google-fonts/plus-jakarta-sans';
 
-// Screens
+import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { InventoryProvider, useInventory } from './src/context/InventoryContext';
+import { ToastProvider } from './src/context/ToastContext';
+import FloatingTabBar from './src/components/FloatingTabBar';
+import FloatingAddMenu from './src/components/FloatingAddMenu';
 import DashboardScreen from './src/screens/DashboardScreen';
 import InventoryListScreen from './src/screens/InventoryListScreen';
+import AlertsScreen from './src/screens/AlertsScreen';
 import AddProductScreen from './src/screens/AddProductScreen';
-
-// Theme
-import { theme } from './src/utils/theme';
+import CategoryManagerScreen from './src/screens/CategoryManagerScreen';
 
 const Stack = createNativeStackNavigator();
+const Tab = createBottomTabNavigator();
 
-const AppTheme = {
-  ...DarkTheme,
-  colors: {
-    ...DarkTheme.colors,
-    background: theme.colors.background,
-    card: theme.colors.surface,
-    text: theme.colors.text,
-    primary: theme.colors.primary,
-    border: theme.colors.border,
-  },
-};
+function MainTabs({ navigation }) {
+  const { stats } = useInventory();
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const closeMenuRef = useRef(null);
 
-export default function App() {
   return (
-    <NavigationContainer theme={AppTheme}>
-      <StatusBar style="light" />
-      <Stack.Navigator 
-        initialRouteName="Dashboard"
+    <View style={{ flex: 1 }}>
+      <Tab.Navigator
+        tabBar={(props) => (
+          <FloatingTabBar
+            {...props}
+            dimmed={addMenuOpen}
+            onDismissMenu={() => closeMenuRef.current?.()}
+          />
+        )}
         screenOptions={{
-          headerStyle: { backgroundColor: theme.colors.surface },
-          headerTintColor: theme.colors.primary,
-          headerTitleStyle: { fontWeight: 'bold' },
+          headerShown: false,
+          animation: 'shift',
+        }}
+      >
+        <Tab.Screen name="Dashboard" component={DashboardScreen} />
+        <Tab.Screen name="Catalog" component={InventoryListScreen} />
+        <Tab.Screen
+          name="Alerts"
+          component={AlertsScreen}
+          options={{
+            tabBarBadge: stats.alertCount > 0 ? stats.alertCount : undefined,
+          }}
+        />
+      </Tab.Navigator>
+
+      <FloatingAddMenu
+        closeRef={closeMenuRef}
+        onOpenChange={setAddMenuOpen}
+        onAddProduct={() => navigation.navigate('ProductForm')}
+        onAddCategory={() => navigation.navigate('CategoryManager')}
+      />
+    </View>
+  );
+}
+
+function AppShell() {
+  const { theme, isDark } = useTheme();
+
+  const navTheme = useMemo(() => {
+    const base = isDark ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: theme.colors.background,
+        card: theme.colors.navCard,
+        text: theme.colors.text,
+        primary: theme.colors.primary,
+        border: theme.colors.border,
+      },
+      fonts: {
+        regular: { fontFamily: theme.fonts.regular, fontWeight: '400' },
+        medium: { fontFamily: theme.fonts.medium, fontWeight: '500' },
+        bold: { fontFamily: theme.fonts.semibold, fontWeight: '600' },
+        heavy: { fontFamily: theme.fonts.bold, fontWeight: '700' },
+      },
+    };
+  }, [theme, isDark]);
+
+  return (
+    <NavigationContainer theme={navTheme}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack.Navigator
+        screenOptions={{
+          headerStyle: { backgroundColor: theme.colors.navCard },
+          headerTintColor: theme.colors.text,
+          headerTitleStyle: {
+            fontFamily: theme.fonts.semibold,
+            fontSize: 16,
+          },
+          headerShadowVisible: false,
           contentStyle: { backgroundColor: theme.colors.background },
         }}
       >
-        <Stack.Screen 
-          name="Dashboard" 
-          component={DashboardScreen} 
-          options={{ title: 'Lighting Inventory' }}
+        <Stack.Screen
+          name="MainTabs"
+          component={MainTabs}
+          options={{ headerShown: false }}
         />
-        <Stack.Screen 
-          name="InventoryList" 
-          component={InventoryListScreen} 
-          options={{ title: 'Product Catalog' }}
+        <Stack.Screen
+          name="ProductForm"
+          component={AddProductScreen}
+          options={{
+            presentation: 'modal',
+            title: 'New Product',
+          }}
         />
-        <Stack.Screen 
-          name="AddProduct" 
-          component={AddProductScreen} 
-          options={{ title: 'Add New Product' }}
+        <Stack.Screen
+          name="CategoryManager"
+          component={CategoryManagerScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Categories',
+          }}
         />
       </Stack.Navigator>
     </NavigationContainer>
+  );
+}
+
+export default function App() {
+  const [fontsLoaded] = useFonts({
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+  });
+
+  if (!fontsLoaded) {
+    return <View style={{ flex: 1, backgroundColor: '#0A0A0A' }} />;
+  }
+
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <InventoryProvider>
+          <ToastProvider>
+            <AppShell />
+          </ToastProvider>
+        </InventoryProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
