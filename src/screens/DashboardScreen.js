@@ -120,6 +120,13 @@ export default function DashboardScreen({ navigation }) {
     navigation.navigate('ProductForm', { product });
   };
 
+  const handleOpenSearch = () => {
+    Haptics.selectionAsync().catch(() => {});
+    navigation.navigate('Catalog', {
+      focusSearchNonce: Date.now(),
+    });
+  };
+
   const handleOpenCategory = (categoryKey) => {
     Haptics.selectionAsync().catch(() => {});
     navigation.navigate('Catalog', {
@@ -183,6 +190,20 @@ export default function DashboardScreen({ navigation }) {
           </View>
 
           <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.iconActionBtn}
+              onPress={handleOpenSearch}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Search catalog"
+            >
+              <Ionicons
+                name="search-outline"
+                size={15}
+                color={theme.colors.textSecondary}
+              />
+            </TouchableOpacity>
+
             <TouchableOpacity
               style={[
                 styles.syncPill,
@@ -539,6 +560,16 @@ const createStyles = (theme) =>
       alignItems: 'center',
       gap: 8,
       marginBottom: 4,
+    },
+    iconActionBtn: {
+      width: 30,
+      height: 30,
+      borderRadius: theme.borderRadius.pill,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     syncPill: {
       flexDirection: 'row',

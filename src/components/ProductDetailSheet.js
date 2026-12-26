@@ -31,6 +31,7 @@ import {
 
 const DISMISS_DISTANCE = 75;
 const DISMISS_VELOCITY = 0.45;
+const CUSTOMER_QUOTE_MARKUP = 1.7; // +70% markup for customer quotes
 
 export default function ProductDetailSheet({
   product,
@@ -47,7 +48,7 @@ export default function ProductDetailSheet({
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // Only wrap in ScrollView on very short screens so gestures never fight Android ScrollView
-  const useScrollWrapper = windowHeight < 680;
+  const useScrollWrapper = windowHeight < 620;
   const offscreenY = Math.max(640, windowHeight * 0.85);
 
   // Keep live product synced if stock changes while sheet stays open
@@ -64,11 +65,15 @@ export default function ProductDetailSheet({
   const translateY = useRef(new Animated.Value(offscreenY)).current;
   const isClosingRef = useRef(false);
   const offscreenYRef = useRef(offscreenY);
+  const useScrollWrapperRef = useRef(useScrollWrapper);
+  const scrollOffsetRef = useRef(0);
   offscreenYRef.current = offscreenY;
+  useScrollWrapperRef.current = useScrollWrapper;
 
   useEffect(() => {
     if (product) {
       isClosingRef.current = false;
+      scrollOffsetRef.current = 0;
       setQuoteQty(1);
       backdropOpacity.stopAnimation();
       translateY.stopAnimation();
@@ -202,24 +207,25 @@ export default function ProductDetailSheet({
     },
   }).current;
 
-  // Top drag handle always grabs immediately
-  const handlePanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      ...sharedDragHandlers,
-    })
-  ).current;
+  // Single unified responder across the entire modal card (handle, middle info, and buttons).
+  // Bubble-phase onStart claims ACTION_DOWN on all non-interactive areas immediately so dragging
+  // works from pixel 0 everywhere, while child buttons still receive normal taps.
+  // Capture-phase onMove takes over downward swipes even when starting on a button.
+  const canDragFromSheet = () =>
+    !useScrollWrapperRef.current || scrollOffsetRef.current <= 0;
 
-  // Entire card body responds to downward swipes while preserving button taps
-  const bodyPanResponder = useRef(
+  const sheetPanResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => false,
+      onStartShouldSetPanResponder: () => canDragFromSheet(),
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: (_, gesture) =>
-        gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        canDragFromSheet() &&
+        gesture.dy > 4 &&
+        Math.abs(gesture.dy) > Math.abs(gesture.dx),
       onMoveShouldSetPanResponderCapture: (_, gesture) =>
-        gesture.dy > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.25,
+        canDragFromSheet() &&
+        gesture.dy > 6 &&
+        Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.15,
       ...sharedDragHandlers,
     })
   ).current;
@@ -252,6 +258,7 @@ export default function ProductDetailSheet({
 
   const handleShareQuote = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const customerPrice = Math.round(price * CUSTOMER_QUOTE_MARKUP * 100) / 100;
     const specParts = [
       liveProduct.wattage,
       tempMeta
@@ -262,26 +269,16 @@ export default function ProductDetailSheet({
       liveProduct.finish,
     ].filter(Boolean);
 
-    const availability =
-      stock >= quoteQty
-        ? `${stock} in stock`
-        : stock > 0
-        ? `Only ${stock} in stock (balance on order)`
-        : 'Currently out of stock (available on order)';
-
     const lines = [
       liveProduct.name,
       `SKU: ${liveProduct.sku}`,
+      `Price: ${formatMoney(customerPrice)}`,
       specParts.length > 0 ? `Specs: ${specParts.join(' · ')}` : null,
-      `Unit Price: ${formatMoney(price)}`,
-      `Quote Qty: ${quoteQty} ${quoteQty === 1 ? 'unit' : 'units'}`,
-      `Total: ${formatMoney(quoteTotal)}`,
-      `Availability: ${availability}`,
     ].filter(Boolean);
 
     try {
       await Share.share({
-        title: `${liveProduct.name} Quote`,
+        title: `${liveProduct.name}`,
         message: lines.join('\n'),
       });
     } catch (err) {
@@ -555,7 +552,7 @@ export default function ProductDetailSheet({
 
         <Animated.View
           collapsable={false}
-          {...(useScrollWrapper ? {} : bodyPanResponder.panHandlers)}
+          {...sheetPanResponder.panHandlers}
           style={[
             styles.sheet,
             {
@@ -564,17 +561,20 @@ export default function ProductDetailSheet({
             },
           ]}
         >
-          {/* Always-draggable top handle zone */}
-          <View
-            collapsable={false}
-            style={styles.handleArea}
-            {...handlePanResponder.panHandlers}
-          >
+          {/* Visual top drag handle — dragging anywhere on the sheet dismisses */}
+          <View collapsable={false} style={styles.handleArea}>
             <View style={styles.handle} />
           </View>
 
           {useScrollWrapper ? (
-            <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+              onScroll={(e) => {
+                scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+              }}
+              scrollEventThrottle={16}
+            >
               {cardInner}
             </ScrollView>
           ) : (

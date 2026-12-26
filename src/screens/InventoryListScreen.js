@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -43,6 +43,7 @@ export default function InventoryListScreen({ navigation, route }) {
   const [viewMode, setViewMode] = useState('list');
   const [stockModalProduct, setStockModalProduct] = useState(null);
   const [detailProduct, setDetailProduct] = useState(null);
+  const searchInputRef = useRef(null);
 
   const isGrid = viewMode === 'grid';
 
@@ -85,6 +86,14 @@ export default function InventoryListScreen({ navigation, route }) {
       setActiveFilter(route.params.initialCategory);
     }
   }, [route?.params?.initialCategory, route?.params?.filterNonce]);
+
+  useEffect(() => {
+    if (!route?.params?.focusSearchNonce) return;
+    const timer = setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [route?.params?.focusSearchNonce]);
 
   const filterChips = useMemo(
     () => [
@@ -184,6 +193,7 @@ export default function InventoryListScreen({ navigation, route }) {
             color={theme.colors.textTertiary}
           />
           <TextInput
+            ref={searchInputRef}
             style={styles.searchInput}
             placeholder="Search name, SKU, finish, 3000K..."
             placeholderTextColor={theme.colors.textTertiary}
