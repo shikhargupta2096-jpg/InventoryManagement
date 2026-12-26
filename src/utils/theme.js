@@ -46,18 +46,20 @@ export const darkTheme = {
     menuSurface: '#18181B',
     menuBorder: 'rgba(255, 255, 255, 0.14)',
     badgeBorder: '#141417',
-    fabBorder: 'rgba(255, 213, 79, 0.4)',
+    fabBorder: 'rgba(255, 255, 255, 0.22)',
     tempDotBorder: 'rgba(255, 255, 255, 0.18)',
 
     // Hairline borders
     border: 'rgba(255, 255, 255, 0.08)',
     borderStrong: 'rgba(255, 255, 255, 0.14)',
 
-    // Reserved amber/gold accent
-    primary: '#F5B014',
-    primaryLight: '#FFC94D',
-    primaryMuted: 'rgba(245, 176, 20, 0.12)',
-    primaryBorder: 'rgba(245, 176, 20, 0.28)',
+    // Monochrome primary ink (amber reserved strictly for low-stock & Kelvin glow)
+    primary: '#FAFAFA',
+    primaryLight: '#E4E4E7',
+    primaryMuted: 'rgba(255, 255, 255, 0.11)',
+    primaryBorder: 'rgba(255, 255, 255, 0.18)',
+    link: '#A1A1AA',
+    bar: '#E4E4E7',
 
     // Text hierarchy
     text: '#FAFAFA',
@@ -71,6 +73,7 @@ export const darkTheme = {
     successBorder: 'rgba(34, 197, 94, 0.28)',
     warning: '#F5B014',
     warningMuted: 'rgba(245, 176, 20, 0.12)',
+    warningBorder: 'rgba(245, 176, 20, 0.28)',
     danger: '#EF4444',
     dangerMuted: 'rgba(239, 68, 68, 0.12)',
     dangerBorder: 'rgba(239, 68, 68, 0.28)',
@@ -101,18 +104,20 @@ export const lightTheme = {
     menuSurface: '#FFFFFF',
     menuBorder: 'rgba(28, 25, 23, 0.12)',
     badgeBorder: '#FFFDF9',
-    fabBorder: 'rgba(180, 83, 9, 0.28)',
+    fabBorder: 'rgba(28, 25, 23, 0.16)',
     tempDotBorder: 'rgba(28, 25, 23, 0.22)',
 
     // Soft warm borders
     border: 'rgba(28, 25, 23, 0.08)',
     borderStrong: 'rgba(28, 25, 23, 0.16)',
 
-    // Brushed brass / warm amber accent
-    primary: '#B45309',
-    primaryLight: '#D97706',
-    primaryMuted: 'rgba(180, 83, 9, 0.1)',
-    primaryBorder: 'rgba(180, 83, 9, 0.26)',
+    // Monochrome primary ink (amber reserved strictly for low-stock & Kelvin glow)
+    primary: '#1C1917',
+    primaryLight: '#292524',
+    primaryMuted: 'rgba(28, 25, 23, 0.08)',
+    primaryBorder: 'rgba(28, 25, 23, 0.14)',
+    link: '#57534E',
+    bar: '#1C1917',
 
     // Warm charcoal text hierarchy
     text: '#1C1917',
@@ -126,6 +131,7 @@ export const lightTheme = {
     successBorder: 'rgba(21, 128, 61, 0.24)',
     warning: '#B45309',
     warningMuted: 'rgba(180, 83, 9, 0.1)',
+    warningBorder: 'rgba(180, 83, 9, 0.26)',
     danger: '#DC2626',
     dangerMuted: 'rgba(220, 38, 38, 0.09)',
     dangerBorder: 'rgba(220, 38, 38, 0.24)',

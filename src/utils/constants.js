@@ -1,5 +1,11 @@
-// Change this single constant to switch currency app-wide (e.g. '₹', '$', '€')
+// Change this single constant to switch default currency app-wide
 export const DEFAULT_CURRENCY = '₹';
+
+export const CURRENCIES = [
+  { key: '₹', label: '₹ INR', locale: 'en-IN' },
+  { key: '$', label: '$ USD', locale: 'en-US' },
+  { key: '€', label: '€ EUR', locale: 'en-IE' },
+];
 
 export const CATEGORIES = [
   { key: 'Bulb', label: 'Bulb', icon: 'bulb-outline' },
@@ -30,12 +36,29 @@ export const CATEGORY_ICON_OPTIONS = [
 ];
 
 export const COLOR_TEMPS = [
-  { key: '2700K', label: '2700K', tone: 'Warm', color: '#FFB84D' },
-  { key: '3000K', label: '3000K', tone: 'Soft', color: '#FFD485' },
-  { key: '4000K', label: '4000K', tone: 'Neutral', color: '#F4F1E4' },
-  { key: '5000K', label: '5000K', tone: 'Daylight', color: '#DDEFFE' },
-  { key: '6500K', label: '6500K', tone: 'Cool', color: '#93C5FD' },
+  { key: '2700K', label: '2700K', tone: 'Warm', color: '#FFB84D', glowColor: '#F59E0B' },
+  { key: '3000K', label: '3000K', tone: 'Soft', color: '#FFD485', glowColor: '#FBBF24' },
+  { key: '4000K', label: '4000K', tone: 'Neutral', color: '#F4F1E4', glowColor: '#CFC79F' },
+  { key: '5000K', label: '5000K', tone: 'Daylight', color: '#DDEFFE', glowColor: '#7EC4F8' },
+  { key: '6500K', label: '6500K', tone: 'Cool', color: '#93C5FD', glowColor: '#60A5FA' },
 ];
+
+export function hexToRgba(hex, alpha = 1) {
+  const clean = String(hex || '').replace('#', '');
+  if (clean.length !== 6) return `rgba(212, 212, 216, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function getReorderProgress(stock, minStock = 5) {
+  const qty = Math.max(0, Number(stock) || 0);
+  const threshold = Math.max(1, Number(minStock) || 1);
+  // Threshold sits cleanly at 50% of the bar
+  const ratio = Math.min(1, qty / (threshold * 2));
+  return { ratio, percent: Math.round(ratio * 100) };
+}
 
 export const FINISH_PRESETS = [
   'Matte Black',
@@ -46,9 +69,11 @@ export const FINISH_PRESETS = [
   'Clear Glass',
 ];
 
-export function formatCurrency(amount) {
+export function formatCurrency(amount, currencySymbol = DEFAULT_CURRENCY) {
   const num = Number(amount) || 0;
-  return `${DEFAULT_CURRENCY}${num.toLocaleString('en-IN', {
+  const meta =
+    CURRENCIES.find((c) => c.key === currencySymbol) || CURRENCIES[0];
+  return `${meta.key}${num.toLocaleString(meta.locale, {
     minimumFractionDigits: num % 1 !== 0 ? 2 : 0,
     maximumFractionDigits: 2,
   })}`;
@@ -84,6 +109,7 @@ export function getColorTempMeta(colorTemp) {
       label: normalized,
       tone: '',
       color: '#D4D4D8',
+      glowColor: '#A1A1AA',
     }
   );
 }

@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
+  Animated,
   TouchableOpacity,
   RefreshControl,
 } from 'react-native';
@@ -11,12 +11,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
-import { formatCurrency, getCategoryIcon } from '../utils/constants';
+import { useSettings } from '../context/SettingsContext';
+import { getCategoryIcon } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
 import ProductCard from '../components/ProductCard';
 import SkeletonList from '../components/SkeletonList';
 import StockAdjustModal from '../components/StockAdjustModal';
+import AnimatedNumber from '../components/AnimatedNumber';
+import AnimatedProgressBar from '../components/AnimatedProgressBar';
 
 const THEME_META = {
   dark: { icon: 'moon-outline', label: 'Dark' },
@@ -26,6 +29,7 @@ const THEME_META = {
 
 export default function DashboardScreen({ navigation }) {
   const { theme, mode, cycleMode } = useTheme();
+  const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     products,
@@ -39,6 +43,31 @@ export default function DashboardScreen({ navigation }) {
   } = useInventory();
   const { showToast } = useToast();
   const [stockModalProduct, setStockModalProduct] = useState(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  const eyebrowOpacity = scrollY.interpolate({
+    inputRange: [0, 38],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  const eyebrowTranslateY = scrollY.interpolate({
+    inputRange: [0, 38],
+    outputRange: [0, -6],
+    extrapolate: 'clamp',
+  });
+
+  const titleScale = scrollY.interpolate({
+    inputRange: [0, 56],
+    outputRange: [1, 0.9],
+    extrapolate: 'clamp',
+  });
+
+  const titleTranslateY = scrollY.interpolate({
+    inputRange: [0, 56],
+    outputRange: [0, -4],
+    extrapolate: 'clamp',
+  });
 
   const handleAdjustStock = (id, delta) => {
     const item = products.find((p) => p.id === id);
@@ -101,10 +130,15 @@ export default function DashboardScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView
+      <Animated.ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true }
+        )}
         refreshControl={
           <RefreshControl
             refreshing={false}
@@ -113,19 +147,48 @@ export default function DashboardScreen({ navigation }) {
           />
         }
       >
-        {/* Header */}
+        {/* Header with smooth scroll-linked subtle collapse */}
         <View style={styles.header}>
           <View>
-            <Text style={styles.eyebrow}>LIGHTING INVENTORY</Text>
-            <Text style={styles.title}>Overview</Text>
+            <Animated.Text
+              style={[
+                styles.eyebrow,
+                {
+                  opacity: eyebrowOpacity,
+                  transform: [{ translateY: eyebrowTranslateY }],
+                },
+              ]}
+            >
+              LIGHTING INVENTORY
+            </Animated.Text>
+            <Animated.Text
+              style={[
+                styles.title,
+                {
+                  transform: [
+                    { translateY: titleTranslateY },
+                    { scale: titleScale },
+                  ],
+                },
+              ]}
+            >
+              Overview
+            </Animated.Text>
           </View>
 
           <View style={styles.headerActions}>
-            <View
+            <TouchableOpacity
               style={[
                 styles.syncPill,
                 isLive ? styles.syncPillLive : styles.syncPillDemo,
               ]}
+              activeOpacity={0.75}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                navigation.navigate('Settings');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open settings"
             >
               <View
                 style={[
@@ -149,7 +212,14 @@ export default function DashboardScreen({ navigation }) {
               >
                 {isLive ? 'Live' : 'Demo'}
               </Text>
-            </View>
+              <Ionicons
+                name="settings-outline"
+                size={12}
+                color={
+                  isLive ? theme.colors.success : theme.colors.textTertiary
+                }
+              />
+            </TouchableOpacity>
 
             {/* 3-state theme cycle: Dark → Light → Auto */}
             <TouchableOpacity
@@ -185,9 +255,12 @@ export default function DashboardScreen({ navigation }) {
             {/* Hero Total Inventory Value Card */}
             <View style={styles.heroCard}>
               <Text style={styles.heroLabel}>TOTAL INVENTORY VALUE</Text>
-              <Text style={[styles.heroValue, theme.tabular]}>
-                {formatCurrency(stats.totalValue)}
-              </Text>
+              <AnimatedNumber
+                value={stats.totalValue}
+                format={(n) => formatMoney(Math.round(n))}
+                duration={520}
+                style={[styles.heroValue, theme.tabular]}
+              />
               <View style={styles.heroDivider} />
               <View style={styles.heroMetaRow}>
                 <View style={styles.heroMetaItem}>
@@ -196,9 +269,12 @@ export default function DashboardScreen({ navigation }) {
                     size={14}
                     color={theme.colors.textTertiary}
                   />
-                  <Text style={[styles.heroMetaValue, theme.tabular]}>
-                    {stats.totalItems.toLocaleString()}
-                  </Text>
+                  <AnimatedNumber
+                    value={stats.totalItems}
+                    format={(n) => Math.round(n).toLocaleString()}
+                    duration={440}
+                    style={[styles.heroMetaValue, theme.tabular]}
+                  />
                   <Text style={styles.heroMetaLabel}>units</Text>
                 </View>
 
@@ -210,9 +286,12 @@ export default function DashboardScreen({ navigation }) {
                     size={14}
                     color={theme.colors.textTertiary}
                   />
-                  <Text style={[styles.heroMetaValue, theme.tabular]}>
-                    {stats.totalSkus}
-                  </Text>
+                  <AnimatedNumber
+                    value={stats.totalSkus}
+                    format={(n) => String(Math.round(n))}
+                    duration={360}
+                    style={[styles.heroMetaValue, theme.tabular]}
+                  />
                   <Text style={styles.heroMetaLabel}>SKUs</Text>
                 </View>
               </View>
@@ -240,15 +319,16 @@ export default function DashboardScreen({ navigation }) {
                     }
                   />
                 </View>
-                <Text
+                <AnimatedNumber
+                  value={stats.lowStockCount}
+                  format={(n) => String(Math.round(n))}
+                  duration={320}
                   style={[
                     styles.kpiValue,
                     theme.tabular,
                     stats.lowStockCount > 0 && { color: theme.colors.warning },
                   ]}
-                >
-                  {stats.lowStockCount}
-                </Text>
+                />
                 <Text style={styles.kpiHint}>Tap to restock</Text>
               </TouchableOpacity>
 
@@ -272,15 +352,16 @@ export default function DashboardScreen({ navigation }) {
                     }
                   />
                 </View>
-                <Text
+                <AnimatedNumber
+                  value={stats.outOfStockCount}
+                  format={(n) => String(Math.round(n))}
+                  duration={320}
                   style={[
                     styles.kpiValue,
                     theme.tabular,
                     stats.outOfStockCount > 0 && { color: theme.colors.danger },
                   ]}
-                >
-                  {stats.outOfStockCount}
-                </Text>
+                />
                 <Text style={styles.kpiHint}>Needs reorder</Text>
               </TouchableOpacity>
             </View>
@@ -368,9 +449,12 @@ export default function DashboardScreen({ navigation }) {
                             </Text>
                           </View>
                           <View style={styles.catRight}>
-                            <Text style={[styles.catValue, theme.tabular]}>
-                              {formatCurrency(cat.value)}
-                            </Text>
+                            <AnimatedNumber
+                              value={cat.value}
+                              format={(n) => formatMoney(Math.round(n))}
+                              duration={440}
+                              style={[styles.catValue, theme.tabular]}
+                            />
                             <Ionicons
                               name="chevron-forward"
                               size={13}
@@ -378,9 +462,13 @@ export default function DashboardScreen({ navigation }) {
                             />
                           </View>
                         </View>
-                        <View style={styles.barTrack}>
-                          <View style={[styles.barFill, { width: `${pct}%` }]} />
-                        </View>
+                        <AnimatedProgressBar
+                          percent={pct}
+                          color={theme.colors.bar}
+                          trackStyle={styles.barTrack}
+                          fillStyle={styles.barFill}
+                          duration={480}
+                        />
                       </TouchableOpacity>
                     );
                   })}
@@ -389,7 +477,7 @@ export default function DashboardScreen({ navigation }) {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
       <StockAdjustModal
         product={stockModalProduct}
@@ -551,10 +639,10 @@ const createStyles = (theme) =>
       padding: theme.spacing.m,
     },
     kpiCardWarning: {
-      borderColor: theme.colors.primaryBorder,
+      borderColor: theme.colors.borderStrong,
     },
     kpiCardDanger: {
-      borderColor: theme.colors.dangerBorder,
+      borderColor: theme.colors.borderStrong,
     },
     kpiTop: {
       flexDirection: 'row',
@@ -594,7 +682,7 @@ const createStyles = (theme) =>
       letterSpacing: -0.2,
     },
     seeAll: {
-      color: theme.colors.primary,
+      color: theme.colors.link,
       fontSize: 12,
       fontWeight: '600',
     },

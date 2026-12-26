@@ -1,15 +1,18 @@
 import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
 import {
-  formatCurrency,
   getCategoryIcon,
   getColorTempMeta,
+  getReorderProgress,
   getStockStatus,
+  hexToRgba,
 } from '../utils/constants';
-import StatusPill from './StatusPill';
+import AnimatedProgressBar from './AnimatedProgressBar';
 import { useInventory } from '../context/InventoryContext';
 
 export default function ProductCard({
@@ -19,12 +22,15 @@ export default function ProductCard({
   onPressStock,
 }) {
   const { theme } = useTheme();
+  const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { categories } = useInventory();
 
   const status = getStockStatus(item.stock, item.minStock);
   const iconName = getCategoryIcon(item.category, categories);
   const tempMeta = getColorTempMeta(item.colorTemp);
+  const { percent: stockPercent } = getReorderProgress(item.stock, item.minStock);
+  const glowHex = tempMeta ? tempMeta.glowColor || tempMeta.color : null;
 
   const handleStep = (delta) => {
     Haptics.selectionAsync().catch(() => {});
@@ -43,6 +49,13 @@ export default function ProductCard({
       ? theme.colors.warning
       : theme.colors.text;
 
+  const barColor =
+    status === 'out'
+      ? theme.colors.danger
+      : status === 'low'
+      ? theme.colors.warning
+      : theme.colors.success;
+
   return (
     <Pressable
       onPress={() => onPress?.(item)}
@@ -52,67 +65,107 @@ export default function ProductCard({
         status === 'out' && styles.cardOut,
       ]}
     >
-      {/* Left icon tile */}
+      {/* Left icon tile with subtle Kelvin glow strip */}
       <View
         style={[
           styles.iconTile,
           status === 'out' && styles.iconTileOut,
-          status === 'low' && styles.iconTileLow,
         ]}
       >
+        {glowHex ? (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
+                hexToRgba(glowHex, 0),
+              ]}
+              start={{ x: 0, y: 0.5 }}
+              end={{ x: 1, y: 0.5 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.kelvinStrip,
+                { backgroundColor: glowHex },
+              ]}
+            />
+          </>
+        ) : null}
         <Ionicons
           name={iconName}
           size={20}
           color={
             status === 'out'
               ? theme.colors.danger
-              : status === 'low'
-              ? theme.colors.primary
               : theme.colors.textSecondary
           }
         />
       </View>
 
-      {/* Center metadata — full width title with up to 2 lines */}
+      {/* Center metadata — calm typographic hierarchy (no chip clutter) */}
       <View style={styles.content}>
         <Text style={styles.name} numberOfLines={2}>
           {item.name}
         </Text>
 
         <View style={styles.metaRow}>
-          <StatusPill status={status} compact />
+          <Text style={[styles.price, theme.tabular]}>
+            {formatMoney(item.price)}
+          </Text>
           <Text style={styles.dotSep}>·</Text>
           <Text style={[styles.sku, theme.tabular]} numberOfLines={1}>
             {item.sku}
           </Text>
-          <Text style={styles.dotSep}>·</Text>
-          <Text style={[styles.price, theme.tabular]}>
-            {formatCurrency(item.price)}
-          </Text>
+          {status !== 'in' ? (
+            <>
+              <Text style={styles.dotSep}>·</Text>
+              <Text
+                style={[
+                  styles.statusText,
+                  {
+                    color:
+                      status === 'out'
+                        ? theme.colors.danger
+                        : theme.colors.warning,
+                  },
+                ]}
+              >
+                {status === 'out' ? 'Out' : 'Low'}
+              </Text>
+            </>
+          ) : null}
         </View>
 
-        {/* Lighting spec pills */}
-        {item.wattage || tempMeta || item.finish ? (
-          <View style={styles.specRow}>
+        {/* Single calm lighting spec line (zero boxed chips) */}
+        {item.finish || item.wattage || tempMeta ? (
+          <View style={styles.specLine}>
+            {item.finish ? (
+              <Text style={styles.specText} numberOfLines={1}>
+                {item.finish}
+              </Text>
+            ) : null}
+
+            {item.finish && item.wattage ? (
+              <Text style={styles.dotSep}>·</Text>
+            ) : null}
+
             {item.wattage ? (
-              <View style={styles.specChip}>
-                <Text style={styles.specText}>{item.wattage}</Text>
-              </View>
+              <Text style={[styles.specText, theme.tabular]}>{item.wattage}</Text>
+            ) : null}
+
+            {(item.finish || item.wattage) && tempMeta ? (
+              <Text style={styles.dotSep}>·</Text>
             ) : null}
 
             {tempMeta ? (
-              <View style={styles.specChip}>
+              <View style={styles.tempInline}>
                 <View
                   style={[styles.tempDot, { backgroundColor: tempMeta.color }]}
                 />
-                <Text style={styles.specText}>{tempMeta.label}</Text>
-              </View>
-            ) : null}
-
-            {item.finish ? (
-              <View style={styles.specChip}>
-                <Text style={styles.specText} numberOfLines={1}>
-                  {item.finish}
+                <Text style={[styles.specText, theme.tabular]}>
+                  {tempMeta.label}
                 </Text>
               </View>
             ) : null}
@@ -165,6 +218,15 @@ export default function ProductCard({
           </TouchableOpacity>
         </View>
         <Text style={styles.minLabel}>min {item.minStock}</Text>
+        <AnimatedProgressBar
+          percent={stockPercent}
+          color={barColor}
+          trackStyle={styles.reorderTrack}
+          fillStyle={styles.reorderFill}
+          duration={340}
+        >
+          <View style={styles.reorderTick} />
+        </AnimatedProgressBar>
       </View>
     </Pressable>
   );
@@ -191,14 +253,23 @@ const createStyles = (theme) =>
       borderColor: theme.colors.dangerBorder,
     },
     iconTile: {
-      width: 42,
-      height: 42,
+      width: 44,
+      height: 44,
       borderRadius: theme.borderRadius.m,
       backgroundColor: theme.colors.surfaceElevated,
       borderWidth: 1,
       borderColor: theme.colors.border,
       alignItems: 'center',
       justifyContent: 'center',
+      overflow: 'hidden',
+      position: 'relative',
+    },
+    kelvinStrip: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: 3,
     },
     iconTileLow: {
       backgroundColor: theme.colors.primaryMuted,
@@ -224,40 +295,37 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       flexWrap: 'wrap',
-      rowGap: 3,
-      marginBottom: 6,
+      marginBottom: 3,
     },
     sku: {
       color: theme.colors.textTertiary,
-      fontSize: 11,
-      fontWeight: '500',
-      letterSpacing: 0.25,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.regular,
+      letterSpacing: 0.15,
     },
     dotSep: {
       color: theme.colors.textTertiary,
-      marginHorizontal: 4,
-      fontSize: 11,
+      marginHorizontal: 5,
+      fontSize: 11.5,
     },
     price: {
       color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontFamily: theme.fonts.semibold,
+    },
+    statusText: {
       fontSize: 11,
       fontFamily: theme.fonts.semibold,
     },
-    specRow: {
+    specLine: {
       flexDirection: 'row',
+      alignItems: 'center',
       flexWrap: 'wrap',
-      gap: 5,
     },
-    specChip: {
+    tempInline: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: theme.borderRadius.xs,
-      backgroundColor: theme.colors.surfaceElevated,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
     },
     tempDot: {
       width: 6,
@@ -267,9 +335,9 @@ const createStyles = (theme) =>
       borderColor: theme.colors.tempDotBorder,
     },
     specText: {
-      color: theme.colors.textSecondary,
-      fontSize: 10,
-      fontWeight: '500',
+      color: theme.colors.textTertiary,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.regular,
     },
     stepperColumn: {
       alignItems: 'center',
@@ -311,5 +379,29 @@ const createStyles = (theme) =>
       color: theme.colors.textTertiary,
       fontSize: 10,
       fontWeight: '500',
+    },
+    reorderTrack: {
+      width: 68,
+      height: 3,
+      borderRadius: 2,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 0.5,
+      borderColor: theme.colors.border,
+      overflow: 'hidden',
+      position: 'relative',
+    },
+    reorderFill: {
+      height: '100%',
+      borderRadius: 2,
+    },
+    reorderTick: {
+      position: 'absolute',
+      left: '50%',
+      top: 0,
+      bottom: 0,
+      width: 1,
+      backgroundColor: theme.isDark
+        ? 'rgba(255, 255, 255, 0.22)'
+        : 'rgba(28, 25, 23, 0.2)',
     },
   });

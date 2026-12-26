@@ -191,8 +191,8 @@ const createStyles = (theme) =>
       marginTop: 4,
     },
     countBadgeActive: {
-      backgroundColor: theme.colors.primaryMuted,
-      borderColor: theme.colors.primaryBorder,
+      backgroundColor: theme.colors.warningMuted,
+      borderColor: theme.colors.warningBorder,
     },
     countText: {
       color: theme.colors.textSecondary,

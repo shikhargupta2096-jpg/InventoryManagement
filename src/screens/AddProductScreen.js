@@ -13,17 +13,15 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
-import {
-  COLOR_TEMPS,
-  FINISH_PRESETS,
-  DEFAULT_CURRENCY,
-} from '../utils/constants';
+import { useSettings } from '../context/SettingsContext';
+import { COLOR_TEMPS, FINISH_PRESETS } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
 import SlidingChipGroup from '../components/SlidingChipGroup';
 
 export default function AddProductScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { currency, defaultMinStock } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const editingProduct = route?.params?.product || null;
@@ -50,7 +48,9 @@ export default function AddProductScreen({ navigation, route }) {
     editingProduct ? String(editingProduct.stock ?? 0) : ''
   );
   const [minStock, setMinStock] = useState(
-    editingProduct ? String(editingProduct.minStock ?? 5) : '5'
+    editingProduct
+      ? String(editingProduct.minStock ?? defaultMinStock)
+      : String(defaultMinStock)
   );
   const [price, setPrice] = useState(
     editingProduct ? String(editingProduct.price ?? '') : ''
@@ -85,7 +85,8 @@ export default function AddProductScreen({ navigation, route }) {
     }
 
     const parsedStock = parseInt(stock, 10);
-    const parsedMinStock = minStock.trim() === '' ? 5 : parseInt(minStock, 10);
+    const parsedMinStock =
+      minStock.trim() === '' ? defaultMinStock : parseInt(minStock, 10);
     const parsedPrice = price.trim() === '' ? 0 : parseFloat(price);
 
     if (Number.isNaN(parsedStock) || parsedStock < 0) {
@@ -379,7 +380,7 @@ export default function AddProductScreen({ navigation, route }) {
           <View style={styles.divider} />
 
           <View style={styles.field}>
-            <Text style={styles.label}>Unit Price ({DEFAULT_CURRENCY})</Text>
+            <Text style={styles.label}>Unit Price ({currency})</Text>
             <TextInput
               style={[styles.input, theme.tabular]}
               placeholder="0.00"
@@ -492,7 +493,7 @@ const createStyles = (theme) =>
       justifyContent: 'space-between',
     },
     manageLink: {
-      color: theme.colors.primary,
+      color: theme.colors.link,
       fontSize: 11,
       fontWeight: '600',
       marginBottom: 6,

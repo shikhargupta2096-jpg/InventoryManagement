@@ -18,6 +18,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { SettingsProvider } from './src/context/SettingsContext';
 import { InventoryProvider, useInventory } from './src/context/InventoryContext';
 import { ToastProvider } from './src/context/ToastContext';
 import FloatingTabBar from './src/components/FloatingTabBar';
@@ -27,6 +28,7 @@ import InventoryListScreen from './src/screens/InventoryListScreen';
 import AlertsScreen from './src/screens/AlertsScreen';
 import AddProductScreen from './src/screens/AddProductScreen';
 import CategoryManagerScreen from './src/screens/CategoryManagerScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -132,6 +134,14 @@ function AppShell() {
             title: 'Categories',
           }}
         />
+        <Stack.Screen
+          name="Settings"
+          component={SettingsScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Settings',
+          }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -152,11 +162,13 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <InventoryProvider>
-          <ToastProvider>
-            <AppShell />
-          </ToastProvider>
-        </InventoryProvider>
+        <SettingsProvider>
+          <InventoryProvider>
+            <ToastProvider>
+              <AppShell />
+            </ToastProvider>
+          </InventoryProvider>
+        </SettingsProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -348,6 +348,11 @@ export function InventoryProvider({ children }) {
     [isLive]
   );
 
+  const resetDemoData = useCallback(() => {
+    setProducts(MOCK_PRODUCTS);
+    setCategories(DEFAULT_CATEGORIES);
+  }, []);
+
   const stats = useMemo(() => {
     let totalItems = 0;
     let totalValue = 0;
@@ -418,6 +423,7 @@ export function InventoryProvider({ children }) {
       updateCategory,
       deleteCategory,
       restoreCategory,
+      resetDemoData,
     }),
     [
       products,
@@ -437,6 +443,7 @@ export function InventoryProvider({ children }) {
       updateCategory,
       deleteCategory,
       restoreCategory,
+      resetDemoData,
     ]
   );
 

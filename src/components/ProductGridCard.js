@@ -7,16 +7,19 @@ import {
   Pressable,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
 import { useInventory } from '../context/InventoryContext';
 import {
-  formatCurrency,
   getCategoryIcon,
   getColorTempMeta,
+  getReorderProgress,
   getStockStatus,
+  hexToRgba,
 } from '../utils/constants';
-import StatusPill from './StatusPill';
+import AnimatedProgressBar from './AnimatedProgressBar';
 
 export default function ProductGridCard({
   item,
@@ -25,12 +28,15 @@ export default function ProductGridCard({
   onPressStock,
 }) {
   const { theme } = useTheme();
+  const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { categories } = useInventory();
 
   const status = getStockStatus(item.stock, item.minStock);
   const iconName = getCategoryIcon(item.category, categories);
   const tempMeta = getColorTempMeta(item.colorTemp);
+  const { percent: stockPercent } = getReorderProgress(item.stock, item.minStock);
+  const glowHex = tempMeta ? tempMeta.glowColor || tempMeta.color : null;
 
   const stockColor =
     status === 'out'
@@ -38,6 +44,13 @@ export default function ProductGridCard({
       : status === 'low'
       ? theme.colors.warning
       : theme.colors.text;
+
+  const barColor =
+    status === 'out'
+      ? theme.colors.danger
+      : status === 'low'
+      ? theme.colors.warning
+      : theme.colors.success;
 
   const handleStep = (delta) => {
     Haptics.selectionAsync().catch(() => {});
@@ -53,25 +66,68 @@ export default function ProductGridCard({
         status === 'out' && styles.cardOut,
       ]}
     >
-      {/* Showroom icon banner */}
+      {/* Showroom icon banner with subtle Kelvin glow */}
       <View
         style={[
           styles.banner,
-          status === 'low' && styles.bannerLow,
           status === 'out' && styles.bannerOut,
         ]}
       >
-        <View style={styles.statusCorner}>
-          <StatusPill status={status} compact />
-        </View>
+        {glowHex ? (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                hexToRgba(glowHex, 0),
+                hexToRgba(glowHex, theme.isDark ? 0.24 : 0.2),
+              ]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.kelvinBottomBar,
+                { backgroundColor: glowHex },
+              ]}
+            />
+          </>
+        ) : null}
+        {status !== 'in' ? (
+          <View style={styles.statusCorner}>
+            <View
+              style={[
+                styles.statusDot,
+                {
+                  backgroundColor:
+                    status === 'out'
+                      ? theme.colors.danger
+                      : theme.colors.warning,
+                },
+              ]}
+            />
+            <Text
+              style={[
+                styles.statusText,
+                {
+                  color:
+                    status === 'out'
+                      ? theme.colors.danger
+                      : theme.colors.warning,
+                },
+              ]}
+            >
+              {status === 'out' ? 'Out' : 'Low'}
+            </Text>
+          </View>
+        ) : null}
         <Ionicons
           name={iconName}
           size={28}
           color={
             status === 'out'
               ? theme.colors.danger
-              : status === 'low'
-              ? theme.colors.primary
               : theme.colors.textSecondary
           }
         />
@@ -84,23 +140,45 @@ export default function ProductGridCard({
         </Text>
 
         <Text style={[styles.price, theme.tabular]}>
-          {formatCurrency(item.price)}
+          {formatMoney(item.price)}
         </Text>
 
-        <View style={styles.specRow}>
+        <View style={styles.specLine}>
           {item.wattage ? (
-            <View style={styles.specChip}>
-              <Text style={styles.specText}>{item.wattage}</Text>
-            </View>
+            <Text style={[styles.specText, theme.tabular]}>{item.wattage}</Text>
+          ) : null}
+          {item.wattage && tempMeta ? (
+            <Text style={styles.dotSep}>·</Text>
           ) : null}
           {tempMeta ? (
-            <View style={styles.specChip}>
+            <View style={styles.tempInline}>
               <View
                 style={[styles.tempDot, { backgroundColor: tempMeta.color }]}
               />
-              <Text style={styles.specText}>{tempMeta.label}</Text>
+              <Text style={[styles.specText, theme.tabular]}>
+                {tempMeta.label}
+              </Text>
             </View>
           ) : null}
+          {!item.wattage && !tempMeta && item.finish ? (
+            <Text style={styles.specText} numberOfLines={1}>
+              {item.finish}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* Mini reorder progress bar */}
+        <View style={styles.reorderMeta}>
+          <Text style={styles.minLabel}>min {item.minStock}</Text>
+          <AnimatedProgressBar
+            percent={stockPercent}
+            color={barColor}
+            trackStyle={styles.reorderTrack}
+            fillStyle={styles.reorderFill}
+            duration={340}
+          >
+            <View style={styles.reorderTick} />
+          </AnimatedProgressBar>
         </View>
 
         {/* Bottom inline stepper */}
@@ -183,10 +261,29 @@ const createStyles = (theme) =>
     bannerOut: {
       backgroundColor: theme.colors.dangerMuted,
     },
+    kelvinBottomBar: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: 2.5,
+    },
     statusCorner: {
       position: 'absolute',
-      top: 7,
-      left: 7,
+      top: 8,
+      left: 9,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    statusText: {
+      fontSize: 10.5,
+      fontFamily: theme.fonts.semibold,
     },
     body: {
       padding: 10,
@@ -208,35 +305,68 @@ const createStyles = (theme) =>
       fontFamily: theme.fonts.bold,
       marginBottom: 6,
     },
-    specRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 4,
-      marginBottom: 9,
-      minHeight: 19,
-    },
-    specChip: {
+    specLine: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 3,
-      paddingHorizontal: 5,
-      paddingVertical: 2,
-      borderRadius: theme.borderRadius.xs,
+      marginBottom: 8,
+      minHeight: 16,
+    },
+    dotSep: {
+      color: theme.colors.textTertiary,
+      marginHorizontal: 5,
+      fontSize: 11,
+    },
+    reorderMeta: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 7,
+    },
+    minLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 9.5,
+      fontFamily: theme.fonts.medium,
+    },
+    reorderTrack: {
+      flex: 1,
+      height: 3,
+      borderRadius: 2,
       backgroundColor: theme.colors.surfaceElevated,
-      borderWidth: 1,
+      borderWidth: 0.5,
       borderColor: theme.colors.border,
+      overflow: 'hidden',
+      position: 'relative',
+    },
+    reorderFill: {
+      height: '100%',
+      borderRadius: 2,
+    },
+    reorderTick: {
+      position: 'absolute',
+      left: '50%',
+      top: 0,
+      bottom: 0,
+      width: 1,
+      backgroundColor: theme.isDark
+        ? 'rgba(255, 255, 255, 0.22)'
+        : 'rgba(28, 25, 23, 0.2)',
+    },
+    tempInline: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
     },
     tempDot: {
-      width: 5,
-      height: 5,
-      borderRadius: 2.5,
+      width: 5.5,
+      height: 5.5,
+      borderRadius: 3,
       borderWidth: 0.5,
       borderColor: theme.colors.tempDotBorder,
     },
     specText: {
-      color: theme.colors.textSecondary,
-      fontSize: 10,
-      fontFamily: theme.fonts.medium,
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.regular,
     },
     stepper: {
       flexDirection: 'row',
