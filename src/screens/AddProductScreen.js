@@ -1,196 +1,569 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert } from 'react-native';
-import { theme } from '../utils/theme';
-import { db } from '../config/firebase';
-import { collection, addDoc } from 'firebase/firestore';
+import React, { useState, useLayoutEffect, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
+import { COLOR_TEMPS, FINISH_PRESETS } from '../utils/constants';
+import { useInventory } from '../context/InventoryContext';
+import { useToast } from '../context/ToastContext';
+import SlidingChipGroup from '../components/SlidingChipGroup';
 
-export default function AddProductScreen({ navigation }) {
-  const [name, setName] = useState('');
-  const [sku, setSku] = useState('');
-  const [category, setCategory] = useState('');
-  const [stock, setStock] = useState('');
-  const [minStock, setMinStock] = useState('');
-  const [price, setPrice] = useState('');
+export default function AddProductScreen({ navigation, route }) {
+  const { theme } = useTheme();
+  const { currency, defaultMinStock } = useSettings();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
+  const editingProduct = route?.params?.product || null;
+  const isEditing = Boolean(editingProduct);
+  const {
+    products,
+    categories,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    restoreProduct,
+  } = useInventory();
+  const { showToast } = useToast();
+
+  const [name, setName] = useState(editingProduct?.name || '');
+  const [sku, setSku] = useState(editingProduct?.sku || '');
+  const [category, setCategory] = useState(
+    editingProduct?.category || categories[0]?.key || 'Fixture'
+  );
+  const [wattage, setWattage] = useState(editingProduct?.wattage || '');
+  const [colorTemp, setColorTemp] = useState(editingProduct?.colorTemp || '');
+  const [finish, setFinish] = useState(editingProduct?.finish || '');
+  const [stock, setStock] = useState(
+    editingProduct ? String(editingProduct.stock ?? 0) : ''
+  );
+  const [minStock, setMinStock] = useState(
+    editingProduct
+      ? String(editingProduct.minStock ?? defaultMinStock)
+      : String(defaultMinStock)
+  );
+  const [price, setPrice] = useState(
+    editingProduct ? String(editingProduct.price ?? '') : ''
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: isEditing ? 'Edit Product' : 'New Product',
+      headerLeft: () => (
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={styles.headerBtn}
+        >
+          <Ionicons name="close" size={22} color={theme.colors.textSecondary} />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, isEditing, styles.headerBtn, theme.colors.textSecondary]);
+
   const handleSave = async () => {
-    if (!name || !sku || !stock) {
-      Alert.alert('Error', 'Please fill in the required fields (Name, SKU, Stock).');
+    const trimmedName = name.trim();
+    const trimmedSku = sku.trim().toUpperCase();
+
+    if (!trimmedName || !trimmedSku || stock.trim() === '') {
+      Alert.alert(
+        'Missing fields',
+        'Please fill in Product Name, SKU, and Stock quantity.'
+      );
+      return;
+    }
+
+    const parsedStock = parseInt(stock, 10);
+    const parsedMinStock =
+      minStock.trim() === '' ? defaultMinStock : parseInt(minStock, 10);
+    const parsedPrice = price.trim() === '' ? 0 : parseFloat(price);
+
+    if (Number.isNaN(parsedStock) || parsedStock < 0) {
+      Alert.alert('Invalid stock', 'Stock quantity must be 0 or greater.');
+      return;
+    }
+    if (Number.isNaN(parsedMinStock) || parsedMinStock < 0) {
+      Alert.alert('Invalid alert level', 'Min stock alert must be 0 or greater.');
+      return;
+    }
+    if (Number.isNaN(parsedPrice) || parsedPrice < 0) {
+      Alert.alert('Invalid price', 'Price must be 0 or greater.');
+      return;
+    }
+
+    const duplicate = products.find(
+      (p) =>
+        p.sku?.toUpperCase() === trimmedSku &&
+        p.id !== editingProduct?.id
+    );
+    if (duplicate) {
+      Alert.alert(
+        'Duplicate SKU',
+        `"${trimmedSku}" is already assigned to ${duplicate.name}.`
+      );
       return;
     }
 
     setIsSubmitting(true);
     try {
-      // Add to Firebase (mock if not configured)
-      await addDoc(collection(db, "products"), {
-        name,
-        sku,
-        category: category || 'Uncategorized',
-        stock: parseInt(stock, 10),
-        minStock: parseInt(minStock, 10) || 5,
-        price: parseFloat(price) || 0,
-        createdAt: new Date().toISOString(),
-      });
-      
-      Alert.alert('Success', 'Product added successfully!', [
-        { text: 'OK', onPress: () => navigation.goBack() }
-      ]);
-    } catch (error) {
-      console.error("Error adding document: ", error);
-      // Fallback for demo if Firebase is unconfigured
-      Alert.alert('Demo Mode', 'Firebase not configured. Product logged to console.');
-      console.log('New Product:', { name, sku, category, stock, minStock, price });
+      const payload = {
+        name: trimmedName,
+        sku: trimmedSku,
+        category,
+        wattage,
+        colorTemp,
+        finish,
+        stock: parsedStock,
+        minStock: parsedMinStock,
+        price: parsedPrice,
+      };
+
+      if (isEditing) {
+        await updateProduct(editingProduct.id, payload);
+        showToast({
+          message: `Updated ${trimmedName}`,
+          tone: 'success',
+          duration: 2800,
+        });
+      } else {
+        await addProduct(payload);
+        showToast({
+          message: `Added ${trimmedName}`,
+          tone: 'success',
+          duration: 2800,
+        });
+      }
+
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
+        () => {}
+      );
       navigation.goBack();
+    } catch (err) {
+      console.error('Failed saving product:', err);
+      Alert.alert('Save failed', 'Could not save product. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleDelete = async () => {
+    if (!editingProduct) return;
+    try {
+      const removed = await deleteProduct(editingProduct.id);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
+        () => {}
+      );
+      navigation.goBack();
+      if (removed) {
+        showToast({
+          message: `Deleted ${removed.name}`,
+          tone: 'danger',
+          actionLabel: 'Undo',
+          duration: 5000,
+          onAction: () => restoreProduct(removed),
+        });
+      }
+    } catch (err) {
+      console.error('Failed deleting product:', err);
+      Alert.alert('Delete failed', 'Please try again.');
+    }
+  };
+
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.formCard}>
-        <Text style={styles.sectionTitle}>Basic Information</Text>
-        
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Product Name *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Modern LED Chandelier"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={name}
-            onChangeText={setName}
-          />
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>SKU *</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. CHN-MD-02"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={sku}
-            onChangeText={setSku}
-          />
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Category</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="e.g. Fixture, Bulb, Accessory"
-            placeholderTextColor={theme.colors.textSecondary}
-            value={category}
-            onChangeText={setCategory}
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { marginTop: theme.spacing.m }]}>Inventory & Pricing</Text>
-        
-        <View style={styles.row}>
-          <View style={[styles.inputGroup, { flex: 1, marginRight: theme.spacing.s }]}>
-            <Text style={styles.label}>Initial Stock *</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="0"
-              placeholderTextColor={theme.colors.textSecondary}
-              keyboardType="number-pad"
-              value={stock}
-              onChangeText={setStock}
-            />
-          </View>
-          <View style={[styles.inputGroup, { flex: 1, marginLeft: theme.spacing.s }]}>
-            <Text style={styles.label}>Min Stock Alert</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="5"
-              placeholderTextColor={theme.colors.textSecondary}
-              keyboardType="number-pad"
-              value={minStock}
-              onChangeText={setMinStock}
-            />
-          </View>
-        </View>
-
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Price ($)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="0.00"
-            placeholderTextColor={theme.colors.textSecondary}
-            keyboardType="decimal-pad"
-            value={price}
-            onChangeText={setPrice}
-          />
-        </View>
-      </View>
-
-      <TouchableOpacity 
-        style={[styles.saveButton, isSubmitting && styles.saveButtonDisabled]}
-        onPress={handleSave}
-        disabled={isSubmitting}
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.saveButtonText}>
-          {isSubmitting ? 'Saving...' : 'Save Product'}
-        </Text>
-      </TouchableOpacity>
-      
-      <View style={{ height: 40 }} />
-    </ScrollView>
+        <Text style={styles.sectionLabel}>DETAILS</Text>
+        <View style={styles.card}>
+          <View style={styles.field}>
+            <Text style={styles.label}>Product Name *</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Halo Linear Chandelier"
+              placeholderTextColor={theme.colors.textTertiary}
+              value={name}
+              onChangeText={setName}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.field}>
+            <Text style={styles.label}>SKU *</Text>
+            <TextInput
+              style={[styles.input, theme.tabular]}
+              placeholder="e.g. CHN-HL-3000"
+              placeholderTextColor={theme.colors.textTertiary}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              value={sku}
+              onChangeText={setSku}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.field}>
+            <View style={styles.categoryHeaderRow}>
+              <Text style={styles.label}>Category</Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('CategoryManager')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Text style={styles.manageLink}>Manage</Text>
+              </TouchableOpacity>
+            </View>
+            <SlidingChipGroup
+              items={categories}
+              selectedKey={category}
+              onSelect={setCategory}
+              gap={6}
+              pillRadius={theme.borderRadius.s}
+              itemStyle={styles.optionChip}
+              renderItem={(cat, active) => (
+                <>
+                  <Ionicons
+                    name={cat.icon}
+                    size={13}
+                    color={
+                      active
+                        ? theme.colors.primary
+                        : theme.colors.textSecondary
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.optionChipText,
+                      active && styles.optionChipTextActive,
+                    ]}
+                  >
+                    {cat.label}
+                  </Text>
+                </>
+              )}
+            />
+          </View>
+        </View>
+
+        <Text style={styles.sectionLabel}>LIGHTING SPECS</Text>
+        <View style={styles.card}>
+          <View style={styles.field}>
+            <Text style={styles.label}>Wattage</Text>
+            <TextInput
+              style={[styles.input, theme.tabular]}
+              placeholder="e.g. 12W"
+              placeholderTextColor={theme.colors.textTertiary}
+              value={wattage}
+              onChangeText={setWattage}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Color Temperature</Text>
+            <SlidingChipGroup
+              items={COLOR_TEMPS}
+              selectedKey={colorTemp}
+              onSelect={setColorTemp}
+              allowDeselect
+              gap={6}
+              pillRadius={theme.borderRadius.s}
+              itemStyle={styles.optionChip}
+              renderItem={(temp, active) => (
+                <>
+                  <View
+                    style={[styles.tempDot, { backgroundColor: temp.color }]}
+                  />
+                  <Text
+                    style={[
+                      styles.optionChipText,
+                      active && styles.optionChipTextActive,
+                    ]}
+                  >
+                    {temp.label}
+                  </Text>
+                </>
+              )}
+            />
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Finish</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. Brushed Brass"
+              placeholderTextColor={theme.colors.textTertiary}
+              value={finish}
+              onChangeText={setFinish}
+            />
+            <View style={{ marginTop: 8 }}>
+              <SlidingChipGroup
+                items={FINISH_PRESETS.map((preset) => ({
+                  key: preset,
+                  label: preset,
+                }))}
+                selectedKey={
+                  FINISH_PRESETS.find(
+                    (p) => p.toLowerCase() === finish.trim().toLowerCase()
+                  ) || ''
+                }
+                onSelect={setFinish}
+                allowDeselect
+                gap={6}
+                pillRadius={theme.borderRadius.pill}
+                itemStyle={styles.presetChip}
+                renderItem={(preset, active) => (
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      active && styles.optionChipTextActive,
+                    ]}
+                  >
+                    {preset.label}
+                  </Text>
+                )}
+              />
+            </View>
+          </View>
+        </View>
+
+        <Text style={styles.sectionLabel}>INVENTORY & PRICING</Text>
+        <View style={styles.card}>
+          <View style={styles.row}>
+            <View style={[styles.field, styles.half]}>
+              <Text style={styles.label}>Stock Qty *</Text>
+              <TextInput
+                style={[styles.input, theme.tabular]}
+                placeholder="0"
+                placeholderTextColor={theme.colors.textTertiary}
+                keyboardType="number-pad"
+                value={stock}
+                onChangeText={setStock}
+              />
+            </View>
+            <View style={styles.verticalDivider} />
+            <View style={[styles.field, styles.half]}>
+              <Text style={styles.label}>Min Alert</Text>
+              <TextInput
+                style={[styles.input, theme.tabular]}
+                placeholder="5"
+                placeholderTextColor={theme.colors.textTertiary}
+                keyboardType="number-pad"
+                value={minStock}
+                onChangeText={setMinStock}
+              />
+            </View>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Unit Price ({currency})</Text>
+            <TextInput
+              style={[styles.input, theme.tabular]}
+              placeholder="0.00"
+              placeholderTextColor={theme.colors.textTertiary}
+              keyboardType="decimal-pad"
+              value={price}
+              onChangeText={setPrice}
+            />
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[styles.saveButton, isSubmitting && styles.saveButtonDisabled]}
+          onPress={handleSave}
+          disabled={isSubmitting}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.saveButtonText}>
+            {isSubmitting
+              ? 'Saving...'
+              : isEditing
+              ? 'Save Changes'
+              : 'Add Product'}
+          </Text>
+        </TouchableOpacity>
+
+        {isEditing ? (
+          <TouchableOpacity
+            style={styles.deleteButton}
+            onPress={handleDelete}
+            activeOpacity={0.75}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={16}
+              color={theme.colors.danger}
+            />
+            <Text style={styles.deleteButtonText}>Delete Product</Text>
+          </TouchableOpacity>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-    padding: theme.spacing.m,
-  },
-  formCard: {
-    backgroundColor: theme.colors.surface,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.large,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  sectionTitle: {
-    color: theme.colors.primary,
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: theme.spacing.m,
-  },
-  inputGroup: {
-    marginBottom: theme.spacing.m,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  label: {
-    color: theme.colors.textSecondary,
-    fontSize: 14,
-    marginBottom: theme.spacing.xs,
-  },
-  input: {
-    backgroundColor: theme.colors.surfaceLight,
-    color: theme.colors.text,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.medium,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  saveButton: {
-    backgroundColor: theme.colors.primary,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.large,
-    alignItems: 'center',
-    marginTop: theme.spacing.l,
-  },
-  saveButtonDisabled: {
-    opacity: 0.7,
-  },
-  saveButtonText: {
-    color: theme.colors.background,
-    fontSize: 16,
-    fontWeight: 'bold',
-  }
-});
+const createStyles = (theme) =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    headerBtn: {
+      padding: 4,
+    },
+    container: {
+      flex: 1,
+    },
+    content: {
+      paddingHorizontal: theme.spacing.m,
+      paddingTop: theme.spacing.m,
+      paddingBottom: 40,
+    },
+    sectionLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.9,
+      marginBottom: 8,
+      marginLeft: 4,
+      marginTop: 8,
+    },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      marginBottom: theme.spacing.m,
+      overflow: 'hidden',
+    },
+    field: {
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 12,
+    },
+    half: {
+      flex: 1,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    divider: {
+      height: 1,
+      backgroundColor: theme.colors.border,
+      marginLeft: theme.spacing.m,
+    },
+    verticalDivider: {
+      width: 1,
+      alignSelf: 'stretch',
+      backgroundColor: theme.colors.border,
+    },
+    label: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontWeight: '500',
+      marginBottom: 6,
+    },
+    categoryHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    manageLink: {
+      color: theme.colors.link,
+      fontSize: 11,
+      fontWeight: '600',
+      marginBottom: 6,
+    },
+    input: {
+      color: theme.colors.text,
+      fontSize: 15,
+      paddingVertical: 2,
+    },
+    optionChip: {
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    optionChipText: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    optionChipTextActive: {
+      color: theme.colors.primary,
+      fontWeight: '600',
+    },
+    tempDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      borderWidth: 0.5,
+      borderColor: theme.colors.tempDotBorder,
+    },
+    presetChip: {
+      paddingHorizontal: 9,
+      paddingVertical: 5,
+    },
+    presetChipText: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontWeight: '500',
+    },
+    saveButton: {
+      backgroundColor: theme.colors.primary,
+      borderRadius: theme.borderRadius.m,
+      paddingVertical: 14,
+      alignItems: 'center',
+      marginTop: theme.spacing.s,
+    },
+    saveButtonDisabled: {
+      opacity: 0.6,
+    },
+    saveButtonText: {
+      color: theme.colors.textInverse,
+      fontSize: 15,
+      fontWeight: '700',
+      letterSpacing: -0.2,
+    },
+    deleteButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      borderRadius: theme.borderRadius.m,
+      borderWidth: 1,
+      borderColor: theme.colors.dangerBorder,
+      backgroundColor: theme.colors.dangerMuted,
+      paddingVertical: 13,
+      marginTop: 12,
+    },
+    deleteButtonText: {
+      color: theme.colors.danger,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+  });

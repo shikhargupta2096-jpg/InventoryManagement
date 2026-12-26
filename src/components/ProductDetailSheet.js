@@ -1,0 +1,856 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  Pressable,
+  StyleSheet,
+  Modal,
+  Animated,
+  Easing,
+  PanResponder,
+  Share,
+  Platform,
+  ScrollView,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
+import { useInventory } from '../context/InventoryContext';
+import { useToast } from '../context/ToastContext';
+import {
+  getCategoryIcon,
+  getColorTempMeta,
+  getStockStatus,
+  hexToRgba,
+} from '../utils/constants';
+
+const DISMISS_DISTANCE = 75;
+const DISMISS_VELOCITY = 0.45;
+
+export default function ProductDetailSheet({
+  product,
+  onClose,
+  onAdjustStock,
+  onEdit,
+}) {
+  const { theme } = useTheme();
+  const { formatMoney } = useSettings();
+  const { products, categories } = useInventory();
+  const { showToast } = useToast();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+
+  // Only wrap in ScrollView on very short screens so gestures never fight Android ScrollView
+  const useScrollWrapper = windowHeight < 680;
+  const offscreenY = Math.max(640, windowHeight * 0.85);
+
+  // Keep live product synced if stock changes while sheet stays open
+  const liveProduct = useMemo(() => {
+    if (!product) return null;
+    return products.find((p) => p.id === product.id) || product;
+  }, [product, products]);
+
+  const [visible, setVisible] = useState(false);
+  const [quoteQty, setQuoteQty] = useState(1);
+
+  // JS-driven Animated.Values ensure reliable live PanResponder.setValue inside Android Fabric Modal
+  const backdropOpacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(offscreenY)).current;
+  const isClosingRef = useRef(false);
+  const offscreenYRef = useRef(offscreenY);
+  offscreenYRef.current = offscreenY;
+
+  useEffect(() => {
+    if (product) {
+      isClosingRef.current = false;
+      setQuoteQty(1);
+      backdropOpacity.stopAnimation();
+      translateY.stopAnimation();
+      backdropOpacity.setValue(0);
+      translateY.setValue(offscreenYRef.current);
+      setVisible(true);
+    } else if (visible && !isClosingRef.current) {
+      setVisible(false);
+    }
+  }, [product, backdropOpacity, translateY, visible]);
+
+  const handleModalShow = useCallback(() => {
+    Animated.parallel([
+      Animated.timing(backdropOpacity, {
+        toValue: 1,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        stiffness: 320,
+        damping: 30,
+        mass: 0.82,
+        useNativeDriver: false,
+      }),
+    ]).start();
+  }, [backdropOpacity, translateY]);
+
+  const finishClose = useCallback(
+    (afterClose) => {
+      setVisible(false);
+      isClosingRef.current = false;
+      onClose?.();
+      afterClose?.();
+    },
+    [onClose]
+  );
+
+  const dismiss = useCallback(
+    (afterClose) => {
+      if (isClosingRef.current) return;
+      isClosingRef.current = true;
+      backdropOpacity.stopAnimation();
+      translateY.stopAnimation();
+      Animated.parallel([
+        Animated.timing(backdropOpacity, {
+          toValue: 0,
+          duration: 165,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: false,
+        }),
+        Animated.timing(translateY, {
+          toValue: offscreenYRef.current,
+          duration: 165,
+          easing: Easing.in(Easing.cubic),
+          useNativeDriver: false,
+        }),
+      ]).start(() => finishClose(afterClose));
+    },
+    [backdropOpacity, translateY, finishClose]
+  );
+
+  const finishCloseRef = useRef(finishClose);
+  finishCloseRef.current = finishClose;
+
+  const sharedDragHandlers = useRef({
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => {
+      backdropOpacity.stopAnimation();
+      translateY.stopAnimation();
+    },
+    onPanResponderMove: (_, gesture) => {
+      if (isClosingRef.current) return;
+      const nextY = gesture.dy >= 0 ? gesture.dy : gesture.dy * 0.12;
+      translateY.setValue(nextY);
+      const fade = Math.max(0.1, Math.min(1, 1 - nextY / 320));
+      backdropOpacity.setValue(fade);
+    },
+    onPanResponderRelease: (_, gesture) => {
+      if (isClosingRef.current) return;
+      if (gesture.dy > DISMISS_DISTANCE || gesture.vy > DISMISS_VELOCITY) {
+        isClosingRef.current = true;
+        Animated.parallel([
+          Animated.timing(translateY, {
+            toValue: offscreenYRef.current,
+            duration: 160,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: false,
+          }),
+          Animated.timing(backdropOpacity, {
+            toValue: 0,
+            duration: 160,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: false,
+          }),
+        ]).start(() => finishCloseRef.current?.());
+      } else {
+        Animated.parallel([
+          Animated.spring(translateY, {
+            toValue: 0,
+            stiffness: 380,
+            damping: 30,
+            mass: 0.78,
+            useNativeDriver: false,
+          }),
+          Animated.timing(backdropOpacity, {
+            toValue: 1,
+            duration: 130,
+            useNativeDriver: false,
+          }),
+        ]).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      if (isClosingRef.current) return;
+      Animated.parallel([
+        Animated.spring(translateY, {
+          toValue: 0,
+          stiffness: 380,
+          damping: 30,
+          mass: 0.78,
+          useNativeDriver: false,
+        }),
+        Animated.timing(backdropOpacity, {
+          toValue: 1,
+          duration: 130,
+          useNativeDriver: false,
+        }),
+      ]).start();
+    },
+  }).current;
+
+  // Top drag handle always grabs immediately
+  const handlePanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      ...sharedDragHandlers,
+    })
+  ).current;
+
+  // Entire card body responds to downward swipes while preserving button taps
+  const bodyPanResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onStartShouldSetPanResponderCapture: () => false,
+      onMoveShouldSetPanResponder: (_, gesture) =>
+        gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onMoveShouldSetPanResponderCapture: (_, gesture) =>
+        gesture.dy > 10 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.25,
+      ...sharedDragHandlers,
+    })
+  ).current;
+
+  if (!visible || !liveProduct) return null;
+
+  const stock = Number(liveProduct.stock) || 0;
+  const minStock = Number(liveProduct.minStock) || 0;
+  const price = Number(liveProduct.price) || 0;
+  const stockValue = stock * price;
+  const quoteTotal = price * quoteQty;
+  const isShort = quoteQty > stock;
+
+  const status = getStockStatus(stock, minStock);
+  const iconName = getCategoryIcon(liveProduct.category, categories);
+  const tempMeta = getColorTempMeta(liveProduct.colorTemp);
+  const glowHex = tempMeta ? tempMeta.glowColor || tempMeta.color : null;
+
+  const statusColor =
+    status === 'out'
+      ? theme.colors.danger
+      : status === 'low'
+      ? theme.colors.warning
+      : theme.colors.text;
+
+  const handleStepQuote = (delta) => {
+    Haptics.selectionAsync().catch(() => {});
+    setQuoteQty((prev) => Math.max(1, Math.min(999, prev + delta)));
+  };
+
+  const handleShareQuote = async () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const specParts = [
+      liveProduct.wattage,
+      tempMeta
+        ? tempMeta.tone
+          ? `${tempMeta.label} (${tempMeta.tone})`
+          : tempMeta.label
+        : '',
+      liveProduct.finish,
+    ].filter(Boolean);
+
+    const availability =
+      stock >= quoteQty
+        ? `${stock} in stock`
+        : stock > 0
+        ? `Only ${stock} in stock (balance on order)`
+        : 'Currently out of stock (available on order)';
+
+    const lines = [
+      liveProduct.name,
+      `SKU: ${liveProduct.sku}`,
+      specParts.length > 0 ? `Specs: ${specParts.join(' · ')}` : null,
+      `Unit Price: ${formatMoney(price)}`,
+      `Quote Qty: ${quoteQty} ${quoteQty === 1 ? 'unit' : 'units'}`,
+      `Total: ${formatMoney(quoteTotal)}`,
+      `Availability: ${availability}`,
+    ].filter(Boolean);
+
+    try {
+      await Share.share({
+        title: `${liveProduct.name} Quote`,
+        message: lines.join('\n'),
+      });
+    } catch (err) {
+      console.warn('Share quote failed:', err?.message);
+      showToast({ message: 'Could not open share sheet.', tone: 'danger' });
+    }
+  };
+
+  const hasSpecs = Boolean(
+    liveProduct.wattage || tempMeta || liveProduct.finish
+  );
+
+  const cardInner = (
+    <>
+      {/* Kelvin glow banner */}
+      <View
+        style={[
+          styles.banner,
+          status === 'out' && styles.bannerOut,
+        ]}
+      >
+        {glowHex ? (
+          <>
+            <LinearGradient
+              pointerEvents="none"
+              colors={[
+                hexToRgba(glowHex, 0),
+                hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
+              ]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              pointerEvents="none"
+              style={[styles.kelvinBar, { backgroundColor: glowHex }]}
+            />
+          </>
+        ) : null}
+
+        <Ionicons
+          name={iconName}
+          size={36}
+          color={
+            status === 'out'
+              ? theme.colors.danger
+              : theme.colors.textSecondary
+          }
+        />
+
+        {status !== 'in' ? (
+          <View style={styles.statusCorner}>
+            <View
+              style={[styles.statusDot, { backgroundColor: statusColor }]}
+            />
+            <Text style={[styles.statusLabel, { color: statusColor }]}>
+              {status === 'out' ? 'Out of stock' : 'Low stock'}
+            </Text>
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          onPress={() => dismiss()}
+          style={styles.closeBtn}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityRole="button"
+          accessibilityLabel="Close product details"
+        >
+          <Ionicons
+            name="close"
+            size={17}
+            color={theme.colors.textSecondary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      {/* Title & SKU */}
+      <View style={styles.titleBlock}>
+        <Text style={styles.name}>{liveProduct.name}</Text>
+        <Text style={styles.subtitle}>
+          {liveProduct.category || 'Uncategorized'} ·{' '}
+          <Text style={theme.tabular}>{liveProduct.sku}</Text>
+        </Text>
+      </View>
+
+      {/* 3 Summary Metrics */}
+      <View style={styles.metricsRow}>
+        <View style={styles.metricTile}>
+          <Text style={styles.metricLabel}>Unit price</Text>
+          <Text style={[styles.metricValue, theme.tabular]} numberOfLines={1}>
+            {formatMoney(price)}
+          </Text>
+        </View>
+
+        <View style={styles.metricTile}>
+          <Text style={styles.metricLabel}>In stock</Text>
+          <Text
+            style={[
+              styles.metricValue,
+              theme.tabular,
+              status !== 'in' && { color: statusColor },
+            ]}
+          >
+            {stock}{' '}
+            <Text style={styles.metricSub}>/ {minStock}</Text>
+          </Text>
+        </View>
+
+        <View style={styles.metricTile}>
+          <Text style={styles.metricLabel}>Stock value</Text>
+          <Text style={[styles.metricValue, theme.tabular]} numberOfLines={1}>
+            {formatMoney(stockValue)}
+          </Text>
+        </View>
+      </View>
+
+      {/* Typographic Spec List */}
+      {hasSpecs ? (
+        <View style={styles.specSection}>
+          {liveProduct.wattage ? (
+            <View style={styles.specRow}>
+              <Text style={styles.specKey}>Wattage</Text>
+              <Text style={[styles.specVal, theme.tabular]}>
+                {liveProduct.wattage}
+              </Text>
+            </View>
+          ) : null}
+
+          {tempMeta ? (
+            <View style={styles.specRow}>
+              <Text style={styles.specKey}>Color temp</Text>
+              <View style={styles.tempWrap}>
+                <View
+                  style={[
+                    styles.tempDot,
+                    { backgroundColor: tempMeta.color },
+                  ]}
+                />
+                <Text style={[styles.specVal, theme.tabular]}>
+                  {tempMeta.label}
+                  {tempMeta.tone ? ` · ${tempMeta.tone}` : ''}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {liveProduct.finish ? (
+            <View style={styles.specRow}>
+              <Text style={styles.specKey}>Finish</Text>
+              <Text style={styles.specVal}>{liveProduct.finish}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* Inline Quote Calculator */}
+      <View style={styles.quoteRow}>
+        <View style={styles.quoteMeta}>
+          <Text style={styles.quoteLabel}>
+            Quote total ({quoteQty} {quoteQty === 1 ? 'unit' : 'units'})
+          </Text>
+          <Text style={[styles.quoteTotal, theme.tabular]}>
+            {formatMoney(quoteTotal)}
+            {isShort ? (
+              <Text style={styles.quoteWarn}>
+                {'  '}· {stock} ready
+              </Text>
+            ) : null}
+          </Text>
+        </View>
+
+        <View style={styles.stepper}>
+          <TouchableOpacity
+            onPress={() => handleStepQuote(-1)}
+            disabled={quoteQty <= 1}
+            style={[
+              styles.stepBtn,
+              quoteQty <= 1 && styles.stepBtnDisabled,
+            ]}
+          >
+            <Ionicons
+              name="remove"
+              size={16}
+              color={
+                quoteQty <= 1
+                  ? theme.colors.textTertiary
+                  : theme.colors.text
+              }
+            />
+          </TouchableOpacity>
+          <Text style={[styles.qtyVal, theme.tabular]}>{quoteQty}</Text>
+          <TouchableOpacity
+            onPress={() => handleStepQuote(1)}
+            style={styles.stepBtn}
+          >
+            <Ionicons name="add" size={16} color={theme.colors.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Primary CTA: Share Quote */}
+      <TouchableOpacity
+        style={styles.shareBtn}
+        activeOpacity={0.84}
+        onPress={handleShareQuote}
+      >
+        <Ionicons
+          name="share-outline"
+          size={17}
+          color={theme.colors.textInverse}
+        />
+        <Text style={styles.shareBtnText}>Share Quote</Text>
+      </TouchableOpacity>
+
+      {/* Secondary Actions */}
+      <View style={styles.secondaryRow}>
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.76}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const target = liveProduct;
+            dismiss(() => onAdjustStock?.(target));
+          }}
+        >
+          <Ionicons
+            name="options-outline"
+            size={15}
+            color={theme.colors.text}
+          />
+          <Text style={styles.secondaryText}>Adjust Stock</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.secondaryBtn}
+          activeOpacity={0.76}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const target = liveProduct;
+            dismiss(() => onEdit?.(target));
+          }}
+        >
+          <Ionicons
+            name="create-outline"
+            size={15}
+            color={theme.colors.text}
+          />
+          <Text style={styles.secondaryText}>Edit Details</Text>
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+
+  return (
+    <Modal
+      transparent
+      visible={visible}
+      animationType="none"
+      statusBarTranslucent
+      onShow={handleModalShow}
+      onRequestClose={() => dismiss()}
+    >
+      <View style={styles.root}>
+        {/* Backdrop — tap outside to dismiss */}
+        <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => dismiss()}
+          />
+        </Animated.View>
+
+        <Animated.View
+          collapsable={false}
+          {...(useScrollWrapper ? {} : bodyPanResponder.panHandlers)}
+          style={[
+            styles.sheet,
+            {
+              paddingBottom: Math.max(insets.bottom, 16) + 6,
+              transform: [{ translateY }],
+            },
+          ]}
+        >
+          {/* Always-draggable top handle zone */}
+          <View
+            collapsable={false}
+            style={styles.handleArea}
+            {...handlePanResponder.panHandlers}
+          >
+            <View style={styles.handle} />
+          </View>
+
+          {useScrollWrapper ? (
+            <ScrollView showsVerticalScrollIndicator={false} bounces={false}>
+              {cardInner}
+            </ScrollView>
+          ) : (
+            <View collapsable={false}>{cardInner}</View>
+          )}
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+const createStyles = (theme) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: theme.colors.backdrop,
+    },
+    sheet: {
+      backgroundColor: theme.colors.surface,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
+      borderTopWidth: 1,
+      borderColor: theme.colors.borderStrong,
+      paddingHorizontal: theme.spacing.m,
+      maxHeight: '90%',
+      ...Platform.select({
+        ios: {
+          shadowColor: theme.colors.shadow,
+          shadowOffset: { width: 0, height: -10 },
+          shadowOpacity: theme.colors.shadowOpacity * 0.7,
+          shadowRadius: 24,
+        },
+        android: {
+          elevation: 20,
+        },
+      }),
+    },
+    handleArea: {
+      width: '100%',
+      paddingTop: 14,
+      paddingBottom: 16,
+      alignItems: 'center',
+      backgroundColor: 'transparent',
+    },
+    handle: {
+      width: 42,
+      height: 4.5,
+      borderRadius: 3,
+      backgroundColor: theme.colors.borderStrong,
+    },
+    banner: {
+      height: 112,
+      borderRadius: 16,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+      position: 'relative',
+      marginBottom: 14,
+    },
+    bannerOut: {
+      backgroundColor: theme.colors.dangerMuted,
+      borderColor: theme.colors.dangerBorder,
+    },
+    kelvinBar: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      height: 3,
+    },
+    statusCorner: {
+      position: 'absolute',
+      top: 10,
+      left: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+    },
+    statusDot: {
+      width: 6.5,
+      height: 6.5,
+      borderRadius: 3.5,
+    },
+    statusLabel: {
+      fontSize: 11.5,
+      fontFamily: theme.fonts.semibold,
+    },
+    closeBtn: {
+      position: 'absolute',
+      top: 9,
+      right: 9,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    titleBlock: {
+      marginBottom: 14,
+    },
+    name: {
+      color: theme.colors.text,
+      fontSize: 20,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -0.4,
+      lineHeight: 25,
+    },
+    subtitle: {
+      color: theme.colors.textTertiary,
+      fontSize: 12.5,
+      fontFamily: theme.fonts.regular,
+      marginTop: 3,
+    },
+    metricsRow: {
+      flexDirection: 'row',
+      gap: 8,
+      marginBottom: 14,
+    },
+    metricTile: {
+      flex: 1,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderRadius: 12,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+    },
+    metricLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 10.5,
+      fontFamily: theme.fonts.medium,
+      marginBottom: 3,
+    },
+    metricValue: {
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.bold,
+    },
+    metricSub: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.medium,
+    },
+    specSection: {
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: theme.colors.border,
+      paddingVertical: 10,
+      marginBottom: 14,
+      gap: 8,
+    },
+    specRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    specKey: {
+      color: theme.colors.textTertiary,
+      fontSize: 13,
+      fontFamily: theme.fonts.regular,
+    },
+    specVal: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
+    },
+    tempWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    tempDot: {
+      width: 7,
+      height: 7,
+      borderRadius: 3.5,
+      borderWidth: 0.5,
+      borderColor: theme.colors.tempDotBorder,
+    },
+    quoteRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surfaceElevated,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      marginBottom: 12,
+      gap: 10,
+    },
+    quoteMeta: {
+      flex: 1,
+    },
+    quoteLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.medium,
+      marginBottom: 2,
+    },
+    quoteTotal: {
+      color: theme.colors.text,
+      fontSize: 15,
+      fontFamily: theme.fonts.bold,
+    },
+    quoteWarn: {
+      color: theme.colors.warning,
+      fontSize: 11,
+      fontFamily: theme.fonts.semibold,
+    },
+    stepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 10,
+      padding: 2,
+    },
+    stepBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 7,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    stepBtnDisabled: {
+      opacity: 0.35,
+    },
+    qtyVal: {
+      minWidth: 26,
+      textAlign: 'center',
+      color: theme.colors.text,
+      fontSize: 13.5,
+      fontFamily: theme.fonts.bold,
+    },
+    shareBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+      backgroundColor: theme.colors.primary,
+      borderRadius: 12,
+      paddingVertical: 13,
+      marginBottom: 9,
+    },
+    shareBtnText: {
+      color: theme.colors.textInverse,
+      fontSize: 14.5,
+      fontFamily: theme.fonts.bold,
+    },
+    secondaryRow: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+    secondaryBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 11,
+      paddingVertical: 11,
+    },
+    secondaryText: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
+    },
+  });

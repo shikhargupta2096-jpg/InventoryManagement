@@ -1,0 +1,475 @@
+import React, { useLayoutEffect, useMemo } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Share,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
+import { useInventory } from '../context/InventoryContext';
+import { useToast } from '../context/ToastContext';
+import { CURRENCIES } from '../utils/constants';
+import SlidingSegmentedControl from '../components/SlidingSegmentedControl';
+
+const THEME_SEGMENTS = [
+  { key: 'dark', label: 'Dark' },
+  { key: 'light', label: 'Light' },
+  { key: 'system', label: 'Auto' },
+];
+
+const CURRENCY_SEGMENTS = CURRENCIES.map((c) => ({
+  key: c.key,
+  label: c.label,
+}));
+
+function csvEscape(val) {
+  const str = String(val ?? '');
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export default function SettingsScreen({ navigation }) {
+  const { theme, mode, setMode } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const { currency, setCurrency, defaultMinStock, setDefaultMinStock } =
+    useSettings();
+  const { products, categories, isLive, stats, resetDemoData } =
+    useInventory();
+  const { showToast } = useToast();
+
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      title: 'Settings',
+      headerLeft: () => (
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={styles.headerBtn}
+        >
+          <Ionicons name="close" size={22} color={theme.colors.textSecondary} />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, styles.headerBtn, theme.colors.textSecondary]);
+
+  const handleStepMinStock = (delta) => {
+    Haptics.selectionAsync().catch(() => {});
+    setDefaultMinStock(defaultMinStock + delta);
+  };
+
+  const handleExportCsv = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    try {
+      const header = [
+        'Name',
+        'SKU',
+        'Category',
+        'Wattage',
+        'Color Temp',
+        'Finish',
+        'Stock',
+        'Min Alert',
+        `Unit Price (${currency})`,
+        `Total Value (${currency})`,
+      ].join(',');
+
+      const rows = products.map((p) => {
+        const qty = Number(p.stock) || 0;
+        const price = Number(p.price) || 0;
+        return [
+          csvEscape(p.name),
+          csvEscape(p.sku),
+          csvEscape(p.category),
+          csvEscape(p.wattage),
+          csvEscape(p.colorTemp),
+          csvEscape(p.finish),
+          qty,
+          Number(p.minStock) || 0,
+          price,
+          qty * price,
+        ].join(',');
+      });
+
+      const csv = [header, ...rows].join('\n');
+      await Share.share({
+        title: 'Lighting Inventory Export (CSV)',
+        message: csv,
+      });
+    } catch (err) {
+      console.warn('Export failed:', err?.message);
+      showToast({
+        message: 'Could not export inventory.',
+        tone: 'danger',
+      });
+    }
+  };
+
+  const handleResetDemo = () => {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
+      () => {}
+    );
+    resetDemoData();
+    showToast({
+      message: 'Demo inventory restored to defaults',
+      tone: 'success',
+    });
+  };
+
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Appearance */}
+      <Text style={styles.sectionLabel}>APPEARANCE</Text>
+      <View style={styles.card}>
+        <View style={styles.block}>
+          <Text style={styles.rowTitle}>Theme</Text>
+          <Text style={styles.rowSubtitle}>
+            Auto follows your phone's dark or light setting.
+          </Text>
+          <View style={styles.controlWrap}>
+            <SlidingSegmentedControl
+              segments={THEME_SEGMENTS}
+              selectedKey={mode}
+              onSelect={setMode}
+            />
+          </View>
+        </View>
+      </View>
+
+      {/* Preferences */}
+      <Text style={styles.sectionLabel}>PREFERENCES</Text>
+      <View style={styles.card}>
+        <View style={styles.block}>
+          <Text style={styles.rowTitle}>Currency</Text>
+          <Text style={styles.rowSubtitle}>
+            Applied across Overview, Catalog, and product forms.
+          </Text>
+          <View style={styles.controlWrap}>
+            <SlidingSegmentedControl
+              segments={CURRENCY_SEGMENTS}
+              selectedKey={currency}
+              onSelect={setCurrency}
+            />
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.row}>
+          <View style={styles.rowMeta}>
+            <Text style={styles.rowTitle}>Default Min Alert</Text>
+            <Text style={styles.rowSubtitle}>
+              Pre-filled threshold for new products
+            </Text>
+          </View>
+          <View style={styles.stepper}>
+            <TouchableOpacity
+              onPress={() => handleStepMinStock(-1)}
+              disabled={defaultMinStock <= 0}
+              style={[
+                styles.stepBtn,
+                defaultMinStock <= 0 && styles.stepBtnDisabled,
+              ]}
+            >
+              <Ionicons
+                name="remove"
+                size={15}
+                color={
+                  defaultMinStock <= 0
+                    ? theme.colors.textTertiary
+                    : theme.colors.text
+                }
+              />
+            </TouchableOpacity>
+            <Text style={[styles.stepValue, theme.tabular]}>
+              {defaultMinStock}
+            </Text>
+            <TouchableOpacity
+              onPress={() => handleStepMinStock(1)}
+              style={styles.stepBtn}
+            >
+              <Ionicons name="add" size={15} color={theme.colors.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+
+      {/* Catalog Management */}
+      <Text style={styles.sectionLabel}>MANAGEMENT</Text>
+      <View style={styles.card}>
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() => navigation.navigate('CategoryManager')}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="pricetag-outline"
+                size={17}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Manage Categories</Text>
+              <Text style={styles.rowSubtitle}>
+                {categories.length} configured categories
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={handleExportCsv}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="share-outline"
+                size={17}
+                color={theme.colors.textSecondary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Export Inventory (CSV)</Text>
+              <Text style={styles.rowSubtitle}>
+                Share {stats.totalSkus} SKUs via WhatsApp, Mail, or Files
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+      </View>
+
+      {/* Data & Sync */}
+      <Text style={styles.sectionLabel}>DATA & SYNC</Text>
+      <View style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.rowLeft}>
+            <View
+              style={[
+                styles.iconTile,
+                isLive ? styles.iconTileLive : styles.iconTileDemo,
+              ]}
+            >
+              <Ionicons
+                name={isLive ? 'cloud-done-outline' : 'cloud-offline-outline'}
+                size={17}
+                color={
+                  isLive ? theme.colors.success : theme.colors.textSecondary
+                }
+              />
+            </View>
+            <View style={styles.syncMeta}>
+              <Text style={styles.rowTitle}>
+                {isLive ? 'Cloud Firestore (Live)' : 'Local Demo Mode'}
+              </Text>
+              <Text style={styles.rowSubtitle}>
+                {isLive
+                  ? 'Changes sync across devices in real time.'
+                  : 'Add EXPO_PUBLIC_FIREBASE_* env vars to enable cloud sync.'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {!isLive ? (
+          <>
+            <View style={styles.divider} />
+            <TouchableOpacity
+              style={styles.row}
+              activeOpacity={0.7}
+              onPress={handleResetDemo}
+            >
+              <View style={styles.rowLeft}>
+                <View style={styles.iconTile}>
+                  <Ionicons
+                    name="refresh-outline"
+                    size={17}
+                    color={theme.colors.warning}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.rowTitle}>Reset Demo Data</Text>
+                  <Text style={styles.rowSubtitle}>
+                    Restore default sample fixtures & categories
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          </>
+        ) : null}
+      </View>
+
+      {/* About Footer */}
+      <View style={styles.footer}>
+        <Text style={styles.footerTitle}>Lighting Inventory App</Text>
+        <Text style={[styles.footerSub, theme.tabular]}>
+          v0.2.0-alpha · Expo SDK 58 · {stats.totalSkus} SKUs ·{' '}
+          {stats.totalItems} units
+        </Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const createStyles = (theme) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    content: {
+      paddingHorizontal: theme.spacing.m,
+      paddingTop: theme.spacing.m,
+      paddingBottom: 44,
+    },
+    headerBtn: {
+      padding: 4,
+    },
+    sectionLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.semibold,
+      letterSpacing: 0.9,
+      marginBottom: 8,
+      marginLeft: 4,
+      marginTop: 8,
+    },
+    card: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      marginBottom: theme.spacing.m,
+      overflow: 'hidden',
+    },
+    block: {
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 14,
+    },
+    controlWrap: {
+      marginTop: 12,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 13,
+      gap: 12,
+    },
+    rowLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    rowMeta: {
+      flex: 1,
+    },
+    syncMeta: {
+      flex: 1,
+    },
+    rowTitle: {
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.semibold,
+      letterSpacing: -0.1,
+    },
+    rowSubtitle: {
+      color: theme.colors.textTertiary,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.regular,
+      marginTop: 2,
+      lineHeight: 16,
+    },
+    divider: {
+      height: 1,
+      backgroundColor: theme.colors.border,
+      marginLeft: theme.spacing.m,
+    },
+    iconTile: {
+      width: 36,
+      height: 36,
+      borderRadius: theme.borderRadius.m,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconTileLive: {
+      backgroundColor: theme.colors.successMuted,
+      borderColor: theme.colors.successBorder,
+    },
+    iconTileDemo: {
+      backgroundColor: theme.colors.surfaceElevated,
+    },
+    stepper: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: theme.colors.surfaceElevated,
+      borderRadius: theme.borderRadius.m,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: 2,
+      paddingVertical: 2,
+    },
+    stepBtn: {
+      width: 28,
+      height: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: theme.borderRadius.s,
+    },
+    stepBtnDisabled: {
+      opacity: 0.35,
+    },
+    stepValue: {
+      minWidth: 28,
+      textAlign: 'center',
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.bold,
+    },
+    footer: {
+      alignItems: 'center',
+      paddingTop: theme.spacing.l,
+      paddingBottom: theme.spacing.s,
+    },
+    footerTitle: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontFamily: theme.fonts.semibold,
+    },
+    footerSub: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.regular,
+      marginTop: 2,
+    },
+  });

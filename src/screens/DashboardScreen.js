@@ -1,135 +1,772 @@
-import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from 'react-native';
-import { theme } from '../utils/theme';
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Animated,
+  TouchableOpacity,
+  RefreshControl,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useTheme } from '../context/ThemeContext';
+import { useSettings } from '../context/SettingsContext';
+import { getCategoryIcon } from '../utils/constants';
+import { useInventory } from '../context/InventoryContext';
+import { useToast } from '../context/ToastContext';
+import ProductCard from '../components/ProductCard';
+import SkeletonList from '../components/SkeletonList';
+import StockAdjustModal from '../components/StockAdjustModal';
+import ProductDetailSheet from '../components/ProductDetailSheet';
+import AnimatedNumber from '../components/AnimatedNumber';
+import AnimatedProgressBar from '../components/AnimatedProgressBar';
+
+const THEME_META = {
+  dark: { icon: 'moon-outline', label: 'Dark' },
+  light: { icon: 'sunny-outline', label: 'Light' },
+  system: { icon: 'phone-portrait-outline', label: 'Auto' },
+};
 
 export default function DashboardScreen({ navigation }) {
-  // Placeholder data
-  const stats = {
-    totalItems: 1450,
-    totalValue: '$34,500',
-    lowStock: 12,
+  const { theme, mode, cycleMode } = useTheme();
+  const { formatMoney } = useSettings();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const {
+    products,
+    loading,
+    isLive,
+    stats,
+    categories,
+    refresh,
+    adjustStock,
+    setStock,
+  } = useInventory();
+  const { showToast } = useToast();
+  const [stockModalProduct, setStockModalProduct] = useState(null);
+  const [detailProduct, setDetailProduct] = useState(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+
+  const eyebrowOpacity = scrollY.interpolate({
+    inputRange: [0, 38],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  const eyebrowTranslateY = scrollY.interpolate({
+    inputRange: [0, 38],
+    outputRange: [0, -6],
+    extrapolate: 'clamp',
+  });
+
+  const titleScale = scrollY.interpolate({
+    inputRange: [0, 56],
+    outputRange: [1, 0.9],
+    extrapolate: 'clamp',
+  });
+
+  const titleTranslateY = scrollY.interpolate({
+    inputRange: [0, 56],
+    outputRange: [0, -4],
+    extrapolate: 'clamp',
+  });
+
+  const handleAdjustStock = (id, delta) => {
+    const item = products.find((p) => p.id === id);
+    const prevStock = Number(item?.stock) || 0;
+    const nextStock = Math.max(0, prevStock + delta);
+    adjustStock(id, delta);
+    if (item && prevStock > 0 && nextStock === 0) {
+      showToast({
+        message: `${item.name} marked out of stock`,
+        tone: 'default',
+        actionLabel: 'Undo',
+        onAction: () => setStock(id, prevStock),
+      });
+    }
   };
 
+  const handleSetStock = async (id, nextValue) => {
+    const item = products.find((p) => p.id === id);
+    const prevStock = Number(item?.stock) || 0;
+    await setStock(id, nextValue);
+    if (item) {
+      showToast({
+        message: `${item.sku}: ${prevStock} → ${nextValue} units`,
+        tone: 'success',
+        actionLabel: 'Undo',
+        onAction: () => setStock(id, prevStock),
+      });
+    }
+  };
+
+  const themeMeta = THEME_META[mode] || THEME_META.dark;
+
+  const handleCycleTheme = () => {
+    Haptics.selectionAsync().catch(() => {});
+    cycleMode();
+  };
+
+  const handleOpenAlerts = (filter = 'all') => {
+    Haptics.selectionAsync().catch(() => {});
+    navigation.navigate('Alerts', { initialFilter: filter });
+  };
+
+  const handleOpenProduct = (product) => {
+    setDetailProduct(product);
+  };
+
+  const handleEditProduct = (product) => {
+    navigation.navigate('ProductForm', { product });
+  };
+
+  const handleOpenCategory = (categoryKey) => {
+    Haptics.selectionAsync().catch(() => {});
+    navigation.navigate('Catalog', {
+      initialCategory: categoryKey,
+      filterNonce: Date.now(),
+    });
+  };
+
+  const attentionPreview = stats.needsAttention.slice(0, 3);
+  const maxCatValue = stats.categoryBreakdown.reduce(
+    (max, c) => Math.max(max, c.value),
+    1
+  );
+
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.greeting}>Welcome back,</Text>
-        <Text style={styles.subtitle}>Here is your inventory overview</Text>
-      </View>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <Animated.ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+          { useNativeDriver: true }
+        )}
+        refreshControl={
+          <RefreshControl
+            refreshing={false}
+            onRefresh={refresh}
+            tintColor={theme.colors.primary}
+          />
+        }
+      >
+        {/* Header with smooth scroll-linked subtle collapse */}
+        <View style={styles.header}>
+          <View>
+            <Animated.Text
+              style={[
+                styles.eyebrow,
+                {
+                  opacity: eyebrowOpacity,
+                  transform: [{ translateY: eyebrowTranslateY }],
+                },
+              ]}
+            >
+              LIGHTING INVENTORY
+            </Animated.Text>
+            <Animated.Text
+              style={[
+                styles.title,
+                {
+                  transform: [
+                    { translateY: titleTranslateY },
+                    { scale: titleScale },
+                  ],
+                },
+              ]}
+            >
+              Overview
+            </Animated.Text>
+          </View>
 
-      <View style={styles.statsContainer}>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Total Items</Text>
-          <Text style={styles.statValue}>{stats.totalItems}</Text>
-        </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Total Value</Text>
-          <Text style={styles.statValue}>{stats.totalValue}</Text>
-        </View>
-        <View style={[styles.statCard, styles.alertCard]}>
-          <Text style={styles.statLabel}>Low Stock Alerts</Text>
-          <Text style={[styles.statValue, styles.alertText]}>{stats.lowStock}</Text>
-        </View>
-      </View>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[
+                styles.syncPill,
+                isLive ? styles.syncPillLive : styles.syncPillDemo,
+              ]}
+              activeOpacity={0.75}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                navigation.navigate('Settings');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open settings"
+            >
+              <View
+                style={[
+                  styles.syncDot,
+                  {
+                    backgroundColor: isLive
+                      ? theme.colors.success
+                      : theme.colors.textTertiary,
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.syncText,
+                  {
+                    color: isLive
+                      ? theme.colors.success
+                      : theme.colors.textSecondary,
+                  },
+                ]}
+              >
+                {isLive ? 'Live' : 'Demo'}
+              </Text>
+              <Ionicons
+                name="settings-outline"
+                size={12}
+                color={
+                  isLive ? theme.colors.success : theme.colors.textTertiary
+                }
+              />
+            </TouchableOpacity>
 
-      <View style={styles.actionsContainer}>
-        <Text style={styles.sectionTitle}>Quick Actions</Text>
-        <TouchableOpacity 
-          style={styles.actionButton}
-          onPress={() => navigation.navigate('InventoryList')}
-        >
-          <Text style={styles.actionButtonText}>View Product Catalog</Text>
-        </TouchableOpacity>
+            {/* 3-state theme cycle: Dark → Light → Auto */}
+            <TouchableOpacity
+              style={[
+                styles.themeBtn,
+                mode === 'system' && styles.themeBtnAuto,
+              ]}
+              onPress={handleCycleTheme}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`Theme mode: ${themeMeta.label}. Tap to switch.`}
+            >
+              <Ionicons
+                name={themeMeta.icon}
+                size={15}
+                color={
+                  mode === 'system'
+                    ? theme.colors.primary
+                    : theme.colors.textSecondary
+                }
+              />
+              {mode === 'system' ? (
+                <Text style={styles.themeAutoLabel}>Auto</Text>
+              ) : null}
+            </TouchableOpacity>
+          </View>
+        </View>
 
-        <TouchableOpacity 
-          style={[styles.actionButton, styles.primaryButton]}
-          onPress={() => navigation.navigate('AddProduct')}
-        >
-          <Text style={styles.primaryButtonText}>+ Add New Product</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+        {loading ? (
+          <SkeletonList count={4} />
+        ) : (
+          <>
+            {/* Hero Total Inventory Value Card */}
+            <View style={styles.heroCard}>
+              <Text style={styles.heroLabel}>TOTAL INVENTORY VALUE</Text>
+              <AnimatedNumber
+                value={stats.totalValue}
+                format={(n) => formatMoney(Math.round(n))}
+                duration={520}
+                style={[styles.heroValue, theme.tabular]}
+              />
+              <View style={styles.heroDivider} />
+              <View style={styles.heroMetaRow}>
+                <View style={styles.heroMetaItem}>
+                  <Ionicons
+                    name="cube-outline"
+                    size={14}
+                    color={theme.colors.textTertiary}
+                  />
+                  <AnimatedNumber
+                    value={stats.totalItems}
+                    format={(n) => Math.round(n).toLocaleString()}
+                    duration={440}
+                    style={[styles.heroMetaValue, theme.tabular]}
+                  />
+                  <Text style={styles.heroMetaLabel}>units</Text>
+                </View>
+
+                <View style={styles.heroMetaSep} />
+
+                <View style={styles.heroMetaItem}>
+                  <Ionicons
+                    name="pricetag-outline"
+                    size={14}
+                    color={theme.colors.textTertiary}
+                  />
+                  <AnimatedNumber
+                    value={stats.totalSkus}
+                    format={(n) => String(Math.round(n))}
+                    duration={360}
+                    style={[styles.heroMetaValue, theme.tabular]}
+                  />
+                  <Text style={styles.heroMetaLabel}>SKUs</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Balanced 2-Column Alert KPI Row */}
+            <View style={styles.kpiRow}>
+              <TouchableOpacity
+                style={[
+                  styles.kpiCard,
+                  stats.lowStockCount > 0 && styles.kpiCardWarning,
+                ]}
+                onPress={() => handleOpenAlerts('low')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.kpiTop}>
+                  <Text style={styles.kpiLabel}>Low Stock</Text>
+                  <Ionicons
+                    name="warning-outline"
+                    size={15}
+                    color={
+                      stats.lowStockCount > 0
+                        ? theme.colors.warning
+                        : theme.colors.textTertiary
+                    }
+                  />
+                </View>
+                <AnimatedNumber
+                  value={stats.lowStockCount}
+                  format={(n) => String(Math.round(n))}
+                  duration={320}
+                  style={[
+                    styles.kpiValue,
+                    theme.tabular,
+                    stats.lowStockCount > 0 && { color: theme.colors.warning },
+                  ]}
+                />
+                <Text style={styles.kpiHint}>Tap to restock</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.kpiCard,
+                  stats.outOfStockCount > 0 && styles.kpiCardDanger,
+                ]}
+                onPress={() => handleOpenAlerts('out')}
+                activeOpacity={0.75}
+              >
+                <View style={styles.kpiTop}>
+                  <Text style={styles.kpiLabel}>Out of Stock</Text>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={15}
+                    color={
+                      stats.outOfStockCount > 0
+                        ? theme.colors.danger
+                        : theme.colors.textTertiary
+                    }
+                  />
+                </View>
+                <AnimatedNumber
+                  value={stats.outOfStockCount}
+                  format={(n) => String(Math.round(n))}
+                  duration={320}
+                  style={[
+                    styles.kpiValue,
+                    theme.tabular,
+                    stats.outOfStockCount > 0 && { color: theme.colors.danger },
+                  ]}
+                />
+                <Text style={styles.kpiHint}>Needs reorder</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Needs Attention Section */}
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Needs Attention</Text>
+                {stats.needsAttention.length > 0 ? (
+                  <TouchableOpacity
+                    onPress={() => handleOpenAlerts('all')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.seeAll}>
+                      See all ({stats.needsAttention.length})
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {attentionPreview.length > 0 ? (
+                attentionPreview.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    onPress={handleOpenProduct}
+                    onAdjustStock={handleAdjustStock}
+                    onPressStock={setStockModalProduct}
+                  />
+                ))
+              ) : (
+                <View style={styles.allGoodCard}>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={18}
+                    color={theme.colors.success}
+                  />
+                  <Text style={styles.allGoodText}>
+                    All SKUs are healthy and above minimum stock.
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* Category Breakdown */}
+            {stats.categoryBreakdown.length > 0 ? (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>By Category</Text>
+                  <TouchableOpacity
+                    onPress={() => navigation.navigate('CategoryManager')}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.seeAll}>Manage</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.categoryCard}>
+                  {stats.categoryBreakdown.map((cat, idx) => {
+                    const pct = Math.max(
+                      4,
+                      Math.round((cat.value / maxCatValue) * 100)
+                    );
+                    const isLast = idx === stats.categoryBreakdown.length - 1;
+                    return (
+                      <TouchableOpacity
+                        key={cat.category}
+                        activeOpacity={0.7}
+                        onPress={() => handleOpenCategory(cat.category)}
+                        style={[
+                          styles.catRow,
+                          !isLast && styles.catRowBorder,
+                        ]}
+                      >
+                        <View style={styles.catTop}>
+                          <View style={styles.catLeft}>
+                            <Ionicons
+                              name={getCategoryIcon(cat.category, categories)}
+                              size={15}
+                              color={theme.colors.textSecondary}
+                            />
+                            <Text style={styles.catName}>{cat.category}</Text>
+                            <Text style={[styles.catUnits, theme.tabular]}>
+                              {cat.units} units
+                            </Text>
+                          </View>
+                          <View style={styles.catRight}>
+                            <AnimatedNumber
+                              value={cat.value}
+                              format={(n) => formatMoney(Math.round(n))}
+                              duration={440}
+                              style={[styles.catValue, theme.tabular]}
+                            />
+                            <Ionicons
+                              name="chevron-forward"
+                              size={13}
+                              color={theme.colors.textTertiary}
+                            />
+                          </View>
+                        </View>
+                        <AnimatedProgressBar
+                          percent={pct}
+                          color={theme.colors.bar}
+                          trackStyle={styles.barTrack}
+                          fillStyle={styles.barFill}
+                          duration={480}
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+          </>
+        )}
+      </Animated.ScrollView>
+
+      <ProductDetailSheet
+        product={detailProduct}
+        onClose={() => setDetailProduct(null)}
+        onAdjustStock={(p) => setStockModalProduct(p)}
+        onEdit={handleEditProduct}
+      />
+
+      <StockAdjustModal
+        product={stockModalProduct}
+        onClose={() => setStockModalProduct(null)}
+        onConfirm={handleSetStock}
+      />
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: theme.colors.background,
-    padding: theme.spacing.m,
-  },
-  header: {
-    marginVertical: theme.spacing.l,
-  },
-  greeting: {
-    color: theme.colors.text,
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    color: theme.colors.textSecondary,
-    fontSize: 16,
-    marginTop: theme.spacing.xs,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginBottom: theme.spacing.xl,
-  },
-  statCard: {
-    backgroundColor: theme.colors.surface,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.large,
-    width: '48%',
-    marginBottom: theme.spacing.m,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  alertCard: {
-    borderColor: theme.colors.primary,
-    backgroundColor: 'rgba(255, 193, 7, 0.1)', // Subtle amber background
-  },
-  statLabel: {
-    color: theme.colors.textSecondary,
-    fontSize: 14,
-    marginBottom: theme.spacing.xs,
-  },
-  statValue: {
-    color: theme.colors.text,
-    fontSize: 24,
-    fontWeight: 'bold',
-  },
-  alertText: {
-    color: theme.colors.primary,
-  },
-  actionsContainer: {
-    marginTop: theme.spacing.s,
-  },
-  sectionTitle: {
-    color: theme.colors.text,
-    fontSize: 20,
-    fontWeight: '600',
-    marginBottom: theme.spacing.m,
-  },
-  actionButton: {
-    backgroundColor: theme.colors.surfaceLight,
-    padding: theme.spacing.m,
-    borderRadius: theme.borderRadius.medium,
-    marginBottom: theme.spacing.m,
-    alignItems: 'center',
-  },
-  actionButtonText: {
-    color: theme.colors.text,
-    fontSize: 16,
-    fontWeight: '500',
-  },
-  primaryButton: {
-    backgroundColor: theme.colors.primary,
-  },
-  primaryButtonText: {
-    color: theme.colors.background,
-    fontSize: 16,
-    fontWeight: 'bold',
-  }
-});
+const createStyles = (theme) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: theme.colors.background,
+    },
+    container: {
+      flex: 1,
+    },
+    content: {
+      paddingHorizontal: theme.spacing.m,
+      paddingBottom: 168,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      paddingTop: theme.spacing.s,
+      paddingBottom: theme.spacing.l,
+    },
+    eyebrow: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 1.2,
+      marginBottom: 4,
+    },
+    title: {
+      color: theme.colors.text,
+      fontSize: 28,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -0.6,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+      marginBottom: 4,
+    },
+    syncPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: theme.borderRadius.pill,
+      borderWidth: 1,
+    },
+    syncPillDemo: {
+      backgroundColor: theme.colors.surface,
+      borderColor: theme.colors.border,
+    },
+    syncPillLive: {
+      backgroundColor: theme.colors.successMuted,
+      borderColor: theme.colors.successBorder,
+    },
+    syncDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    syncText: {
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    themeBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 4,
+      minWidth: 32,
+      height: 30,
+      paddingHorizontal: 8,
+      borderRadius: theme.borderRadius.pill,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    themeBtnAuto: {
+      backgroundColor: theme.colors.primaryMuted,
+      borderColor: theme.colors.primaryBorder,
+    },
+    themeAutoLabel: {
+      color: theme.colors.primary,
+      fontSize: 11,
+      fontWeight: '600',
+    },
+    heroCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.xl,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      padding: theme.spacing.l,
+      marginBottom: 12,
+    },
+    heroLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontWeight: '600',
+      letterSpacing: 0.9,
+      marginBottom: 8,
+    },
+    heroValue: {
+      color: theme.colors.text,
+      fontSize: 36,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -1,
+    },
+    heroDivider: {
+      height: 1,
+      backgroundColor: theme.colors.border,
+      marginVertical: theme.spacing.m,
+    },
+    heroMetaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    heroMetaItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    heroMetaValue: {
+      color: theme.colors.text,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    heroMetaLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 13,
+    },
+    heroMetaSep: {
+      width: 1,
+      height: 14,
+      backgroundColor: theme.colors.border,
+      marginHorizontal: theme.spacing.m,
+    },
+    kpiRow: {
+      flexDirection: 'row',
+      gap: 12,
+      marginBottom: theme.spacing.xl,
+    },
+    kpiCard: {
+      flex: 1,
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      padding: theme.spacing.m,
+    },
+    kpiCardWarning: {
+      borderColor: theme.colors.borderStrong,
+    },
+    kpiCardDanger: {
+      borderColor: theme.colors.borderStrong,
+    },
+    kpiTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    kpiLabel: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '500',
+    },
+    kpiValue: {
+      color: theme.colors.text,
+      fontSize: 28,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -0.5,
+      marginBottom: 2,
+    },
+    kpiHint: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+    },
+    section: {
+      marginBottom: theme.spacing.xl,
+    },
+    sectionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 12,
+    },
+    sectionTitle: {
+      color: theme.colors.text,
+      fontSize: 15,
+      fontWeight: '600',
+      letterSpacing: -0.2,
+    },
+    seeAll: {
+      color: theme.colors.link,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    allGoodCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      padding: theme.spacing.m,
+    },
+    allGoodText: {
+      color: theme.colors.textSecondary,
+      fontSize: 13,
+      flex: 1,
+    },
+    categoryCard: {
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: theme.spacing.m,
+    },
+    catRow: {
+      paddingVertical: 12,
+    },
+    catRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.border,
+    },
+    catTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 8,
+    },
+    catLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    catName: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontWeight: '500',
+    },
+    catUnits: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+    },
+    catRight: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    catValue: {
+      color: theme.colors.textSecondary,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    barTrack: {
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: theme.colors.surfaceElevated,
+      overflow: 'hidden',
+    },
+    barFill: {
+      height: '100%',
+      borderRadius: 2,
+      backgroundColor: theme.colors.primary,
+    },
+  });
