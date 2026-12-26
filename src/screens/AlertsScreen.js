@@ -16,6 +16,7 @@ import SkeletonList from '../components/SkeletonList';
 import EmptyState from '../components/EmptyState';
 import SlidingSegmentedControl from '../components/SlidingSegmentedControl';
 import StockAdjustModal from '../components/StockAdjustModal';
+import ProductDetailSheet from '../components/ProductDetailSheet';
 
 export default function AlertsScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -25,6 +26,7 @@ export default function AlertsScreen({ navigation, route }) {
   const { showToast } = useToast();
   const [filter, setFilter] = useState(route?.params?.initialFilter || 'all');
   const [stockModalProduct, setStockModalProduct] = useState(null);
+  const [detailProduct, setDetailProduct] = useState(null);
 
   const handleAdjustStock = (id, delta) => {
     const item = products.find((p) => p.id === id);
@@ -118,9 +120,7 @@ export default function AlertsScreen({ navigation, route }) {
           renderItem={({ item }) => (
             <ProductCard
               item={item}
-              onPress={(product) =>
-                navigation.navigate('ProductForm', { product })
-              }
+              onPress={(product) => setDetailProduct(product)}
               onAdjustStock={handleAdjustStock}
               onPressStock={setStockModalProduct}
             />
@@ -151,6 +151,13 @@ export default function AlertsScreen({ navigation, route }) {
           }
         />
       )}
+
+      <ProductDetailSheet
+        product={detailProduct}
+        onClose={() => setDetailProduct(null)}
+        onAdjustStock={(p) => setStockModalProduct(p)}
+        onEdit={(product) => navigation.navigate('ProductForm', { product })}
+      />
 
       <StockAdjustModal
         product={stockModalProduct}

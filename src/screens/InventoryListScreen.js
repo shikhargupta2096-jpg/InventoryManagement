@@ -21,6 +21,7 @@ import SkeletonList from '../components/SkeletonList';
 import EmptyState from '../components/EmptyState';
 import SlidingChipGroup from '../components/SlidingChipGroup';
 import StockAdjustModal from '../components/StockAdjustModal';
+import ProductDetailSheet from '../components/ProductDetailSheet';
 
 const SORT_OPTIONS = [
   { key: 'name', label: 'A–Z' },
@@ -41,6 +42,7 @@ export default function InventoryListScreen({ navigation, route }) {
   const [sortIndex, setSortIndex] = useState(0);
   const [viewMode, setViewMode] = useState('list');
   const [stockModalProduct, setStockModalProduct] = useState(null);
+  const [detailProduct, setDetailProduct] = useState(null);
 
   const isGrid = viewMode === 'grid';
 
@@ -151,6 +153,10 @@ export default function InventoryListScreen({ navigation, route }) {
   const handleCycleSort = () => {
     Haptics.selectionAsync().catch(() => {});
     setSortIndex((prev) => (prev + 1) % SORT_OPTIONS.length);
+  };
+
+  const handleOpenDetail = (product) => {
+    setDetailProduct(product);
   };
 
   const handleEdit = (product) => {
@@ -270,7 +276,7 @@ export default function InventoryListScreen({ navigation, route }) {
               return (
                 <ProductGridCard
                   item={item}
-                  onPress={handleEdit}
+                  onPress={handleOpenDetail}
                   onAdjustStock={handleAdjustStock}
                   onPressStock={setStockModalProduct}
                 />
@@ -279,7 +285,7 @@ export default function InventoryListScreen({ navigation, route }) {
             return (
               <ProductCard
                 item={item}
-                onPress={handleEdit}
+                onPress={handleOpenDetail}
                 onAdjustStock={handleAdjustStock}
                 onPressStock={setStockModalProduct}
               />
@@ -329,6 +335,13 @@ export default function InventoryListScreen({ navigation, route }) {
           }
         />
       )}
+
+      <ProductDetailSheet
+        product={detailProduct}
+        onClose={() => setDetailProduct(null)}
+        onAdjustStock={(p) => setStockModalProduct(p)}
+        onEdit={handleEdit}
+      />
 
       <StockAdjustModal
         product={stockModalProduct}

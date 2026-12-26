@@ -18,6 +18,7 @@ import { useToast } from '../context/ToastContext';
 import ProductCard from '../components/ProductCard';
 import SkeletonList from '../components/SkeletonList';
 import StockAdjustModal from '../components/StockAdjustModal';
+import ProductDetailSheet from '../components/ProductDetailSheet';
 import AnimatedNumber from '../components/AnimatedNumber';
 import AnimatedProgressBar from '../components/AnimatedProgressBar';
 
@@ -43,6 +44,7 @@ export default function DashboardScreen({ navigation }) {
   } = useInventory();
   const { showToast } = useToast();
   const [stockModalProduct, setStockModalProduct] = useState(null);
+  const [detailProduct, setDetailProduct] = useState(null);
   const scrollY = useRef(new Animated.Value(0)).current;
 
   const eyebrowOpacity = scrollY.interpolate({
@@ -108,6 +110,10 @@ export default function DashboardScreen({ navigation }) {
   const handleOpenAlerts = (filter = 'all') => {
     Haptics.selectionAsync().catch(() => {});
     navigation.navigate('Alerts', { initialFilter: filter });
+  };
+
+  const handleOpenProduct = (product) => {
+    setDetailProduct(product);
   };
 
   const handleEditProduct = (product) => {
@@ -387,7 +393,7 @@ export default function DashboardScreen({ navigation }) {
                   <ProductCard
                     key={item.id}
                     item={item}
-                    onPress={handleEditProduct}
+                    onPress={handleOpenProduct}
                     onAdjustStock={handleAdjustStock}
                     onPressStock={setStockModalProduct}
                   />
@@ -478,6 +484,13 @@ export default function DashboardScreen({ navigation }) {
           </>
         )}
       </Animated.ScrollView>
+
+      <ProductDetailSheet
+        product={detailProduct}
+        onClose={() => setDetailProduct(null)}
+        onAdjustStock={(p) => setStockModalProduct(p)}
+        onEdit={handleEditProduct}
+      />
 
       <StockAdjustModal
         product={stockModalProduct}
