@@ -1,6 +1,9 @@
 // Change this single constant to switch default currency app-wide
 export const DEFAULT_CURRENCY = '₹';
 
+// Default customer quote markup percentage (e.g. 70 = +70%)
+export const DEFAULT_QUOTE_MARKUP = 70;
+
 export const CURRENCIES = [
   { key: '₹', label: '₹ INR', locale: 'en-IN' },
   { key: '$', label: '$ USD', locale: 'en-US' },

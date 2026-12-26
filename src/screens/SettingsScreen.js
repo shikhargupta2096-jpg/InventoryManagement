@@ -1,7 +1,8 @@
-import React, { useLayoutEffect, useMemo } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
@@ -38,8 +39,21 @@ function csvEscape(val) {
 export default function SettingsScreen({ navigation }) {
   const { theme, mode, setMode } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const { currency, setCurrency, defaultMinStock, setDefaultMinStock } =
-    useSettings();
+  const {
+    currency,
+    setCurrency,
+    defaultMinStock,
+    setDefaultMinStock,
+    quoteMarkup,
+    setQuoteMarkup,
+    applyQuoteMarkup,
+    formatMoney,
+  } = useSettings();
+  const [markupDraft, setMarkupDraft] = useState(String(quoteMarkup));
+
+  useEffect(() => {
+    setMarkupDraft(String(quoteMarkup));
+  }, [quoteMarkup]);
   const { products, categories, isLive, stats, resetDemoData } =
     useInventory();
   const { showToast } = useToast();
@@ -62,6 +76,32 @@ export default function SettingsScreen({ navigation }) {
   const handleStepMinStock = (delta) => {
     Haptics.selectionAsync().catch(() => {});
     setDefaultMinStock(defaultMinStock + delta);
+  };
+
+  const handleStepMarkup = (delta) => {
+    Haptics.selectionAsync().catch(() => {});
+    setQuoteMarkup(quoteMarkup + delta);
+  };
+
+  const handleChangeMarkup = (text) => {
+    const cleaned = text.replace(/[^0-9]/g, '').slice(0, 3);
+    setMarkupDraft(cleaned);
+    if (cleaned !== '') {
+      const parsed = parseInt(cleaned, 10);
+      if (!Number.isNaN(parsed)) {
+        setQuoteMarkup(parsed);
+      }
+    }
+  };
+
+  const handleBlurMarkup = () => {
+    if (markupDraft === '') {
+      setMarkupDraft(String(quoteMarkup));
+      return;
+    }
+    const clamped = Math.max(0, Math.min(500, parseInt(markupDraft, 10) || 0));
+    setQuoteMarkup(clamped);
+    setMarkupDraft(String(clamped));
   };
 
   const handleExportCsv = async () => {
@@ -199,6 +239,69 @@ export default function SettingsScreen({ navigation }) {
               style={styles.stepBtn}
             >
               <Ionicons name="add" size={15} color={theme.colors.text} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <View style={styles.divider} />
+
+        <View style={styles.row}>
+          <View style={styles.rowMeta}>
+            <Text style={styles.rowTitle}>Quote Markup</Text>
+            <Text style={[styles.rowSubtitle, theme.tabular]}>
+              Share Quote · {formatMoney(1000)} →{' '}
+              {formatMoney(applyQuoteMarkup(1000))}
+            </Text>
+          </View>
+          <View style={styles.stepper}>
+            <TouchableOpacity
+              onPress={() => handleStepMarkup(-5)}
+              disabled={quoteMarkup <= 0}
+              style={[
+                styles.stepBtn,
+                quoteMarkup <= 0 && styles.stepBtnDisabled,
+              ]}
+            >
+              <Ionicons
+                name="remove"
+                size={15}
+                color={
+                  quoteMarkup <= 0
+                    ? theme.colors.textTertiary
+                    : theme.colors.text
+                }
+              />
+            </TouchableOpacity>
+            <View style={styles.markupInputWrap}>
+              <TextInput
+                style={[styles.markupInput, theme.tabular]}
+                value={markupDraft}
+                onChangeText={handleChangeMarkup}
+                onBlur={handleBlurMarkup}
+                keyboardType="number-pad"
+                maxLength={3}
+                selectTextOnFocus
+                accessibilityLabel="Quote markup percentage"
+              />
+              <Text style={styles.markupSuffix}>%</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => handleStepMarkup(5)}
+              disabled={quoteMarkup >= 500}
+              style={[
+                styles.stepBtn,
+                quoteMarkup >= 500 && styles.stepBtnDisabled,
+              ]}
+            >
+              <Ionicons
+                name="add"
+                size={15}
+                color={
+                  quoteMarkup >= 500
+                    ? theme.colors.textTertiary
+                    : theme.colors.text
+                }
+              />
             </TouchableOpacity>
           </View>
         </View>
@@ -455,6 +558,28 @@ const createStyles = (theme) =>
       color: theme.colors.text,
       fontSize: 14,
       fontFamily: theme.fonts.bold,
+    },
+    markupInputWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      minWidth: 46,
+      paddingHorizontal: 2,
+    },
+    markupInput: {
+      minWidth: 26,
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+      textAlign: 'right',
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.bold,
+    },
+    markupSuffix: {
+      color: theme.colors.textTertiary,
+      fontSize: 12,
+      fontFamily: theme.fonts.semibold,
+      marginLeft: 1,
     },
     footer: {
       alignItems: 'center',

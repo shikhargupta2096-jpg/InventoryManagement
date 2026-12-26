@@ -31,7 +31,6 @@ import {
 
 const DISMISS_DISTANCE = 75;
 const DISMISS_VELOCITY = 0.45;
-const CUSTOMER_QUOTE_MARKUP = 1.7; // +70% markup for customer quotes
 
 export default function ProductDetailSheet({
   product,
@@ -40,7 +39,7 @@ export default function ProductDetailSheet({
   onEdit,
 }) {
   const { theme } = useTheme();
-  const { formatMoney } = useSettings();
+  const { formatMoney, applyQuoteMarkup } = useSettings();
   const { products, categories } = useInventory();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
@@ -258,7 +257,7 @@ export default function ProductDetailSheet({
 
   const handleShareQuote = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const customerPrice = Math.round(price * CUSTOMER_QUOTE_MARKUP * 100) / 100;
+    const customerPrice = applyQuoteMarkup(price);
     const specParts = [
       liveProduct.wattage,
       tempMeta

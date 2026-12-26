@@ -10,25 +10,29 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CURRENCIES,
   DEFAULT_CURRENCY,
+  DEFAULT_QUOTE_MARKUP,
   formatCurrency,
 } from '../utils/constants';
 
 const STORAGE_KEY_CURRENCY = '@lighting_inventory_currency';
 const STORAGE_KEY_MIN_STOCK = '@lighting_inventory_default_min_stock';
+const STORAGE_KEY_QUOTE_MARKUP = '@lighting_inventory_quote_markup';
 
 const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
   const [currency, setCurrencyState] = useState(DEFAULT_CURRENCY);
   const [defaultMinStock, setDefaultMinStockState] = useState(5);
+  const [quoteMarkup, setQuoteMarkupState] = useState(DEFAULT_QUOTE_MARKUP);
 
   useEffect(() => {
     let mounted = true;
     Promise.all([
       AsyncStorage.getItem(STORAGE_KEY_CURRENCY),
       AsyncStorage.getItem(STORAGE_KEY_MIN_STOCK),
+      AsyncStorage.getItem(STORAGE_KEY_QUOTE_MARKUP),
     ])
-      .then(([savedCurrency, savedMinStock]) => {
+      .then(([savedCurrency, savedMinStock, savedMarkup]) => {
         if (!mounted) return;
         if (
           savedCurrency &&
@@ -40,6 +44,12 @@ export function SettingsProvider({ children }) {
           const parsed = parseInt(savedMinStock, 10);
           if (!Number.isNaN(parsed) && parsed >= 0) {
             setDefaultMinStockState(parsed);
+          }
+        }
+        if (savedMarkup !== null) {
+          const parsed = parseInt(savedMarkup, 10);
+          if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 500) {
+            setQuoteMarkupState(parsed);
           }
         }
       })
@@ -68,6 +78,24 @@ export function SettingsProvider({ children }) {
     });
   }, []);
 
+  const setQuoteMarkup = useCallback((nextVal) => {
+    const safe = Math.max(0, Math.min(500, Math.round(Number(nextVal) || 0)));
+    setQuoteMarkupState(safe);
+    AsyncStorage.setItem(STORAGE_KEY_QUOTE_MARKUP, String(safe)).catch(
+      (err) => {
+        console.warn('Could not save quote markup:', err?.message);
+      }
+    );
+  }, []);
+
+  const applyQuoteMarkup = useCallback(
+    (amount) => {
+      const base = Number(amount) || 0;
+      return Math.round(base * (1 + quoteMarkup / 100) * 100) / 100;
+    },
+    [quoteMarkup]
+  );
+
   const formatMoney = useCallback(
     (amount) => formatCurrency(amount, currency),
     [currency]
@@ -79,9 +107,21 @@ export function SettingsProvider({ children }) {
       setCurrency,
       defaultMinStock,
       setDefaultMinStock,
+      quoteMarkup,
+      setQuoteMarkup,
+      applyQuoteMarkup,
       formatMoney,
     }),
-    [currency, setCurrency, defaultMinStock, setDefaultMinStock, formatMoney]
+    [
+      currency,
+      setCurrency,
+      defaultMinStock,
+      setDefaultMinStock,
+      quoteMarkup,
+      setQuoteMarkup,
+      applyQuoteMarkup,
+      formatMoney,
+    ]
   );
 
   return (
