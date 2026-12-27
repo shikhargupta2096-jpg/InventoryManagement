@@ -36,7 +36,6 @@ export const darkTheme = {
     surface: '#121214',
     surfaceElevated: '#18181B',
     surfacePressed: '#1F1F23',
-    inputBackground: '#141417',
     navCard: '#0E0E10',
 
     // Floating dock & overlay surfaces
@@ -55,7 +54,6 @@ export const darkTheme = {
 
     // Monochrome primary ink (amber reserved strictly for low-stock & Kelvin glow)
     primary: '#FAFAFA',
-    primaryLight: '#E4E4E7',
     primaryMuted: 'rgba(255, 255, 255, 0.11)',
     primaryBorder: 'rgba(255, 255, 255, 0.18)',
     link: '#A1A1AA',
@@ -94,7 +92,6 @@ export const lightTheme = {
     surface: '#FFFFFF',
     surfaceElevated: '#F1EDE6',
     surfacePressed: '#EAE4DA',
-    inputBackground: '#FFFFFF',
     navCard: '#F7F5F0',
 
     // Floating dock & overlay surfaces
@@ -113,7 +110,6 @@ export const lightTheme = {
 
     // Monochrome primary ink (amber reserved strictly for low-stock & Kelvin glow)
     primary: '#1C1917',
-    primaryLight: '#292524',
     primaryMuted: 'rgba(28, 25, 23, 0.08)',
     primaryBorder: 'rgba(28, 25, 23, 0.14)',
     link: '#57534E',
@@ -142,6 +138,3 @@ export const lightTheme = {
   },
   ...sharedTokens,
 };
-
-// Backwards-compatible default export
-export const theme = darkTheme;

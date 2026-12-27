@@ -271,10 +271,6 @@ const createStyles = (theme) =>
       bottom: 0,
       width: 3,
     },
-    iconTileLow: {
-      backgroundColor: theme.colors.primaryMuted,
-      borderColor: theme.colors.primaryBorder,
-    },
     iconTileOut: {
       backgroundColor: theme.colors.dangerMuted,
       borderColor: theme.colors.dangerBorder,
@@ -391,7 +387,6 @@ const createStyles = (theme) =>
       position: 'relative',
     },
     reorderFill: {
-      height: '100%',
       borderRadius: 2,
     },
     reorderTick: {

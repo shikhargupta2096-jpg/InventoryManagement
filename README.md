@@ -50,7 +50,7 @@ src/
     SlidingChipGroup.js                   # 2D spring sliding chip & icon grid highlight
     AnimatedNumber.js                     # Cubic ease-out counter
     AnimatedProgressBar.js                # Native-driver sliding progress bar
-    StatusPill.js, SkeletonList.js, EmptyState.js
+    SkeletonList.js, EmptyState.js
   utils/
     theme.js                              # Minimal Dark & Warm Showroom Light design tokens
     constants.js                          # Currencies, Kelvin metadata, helpers & demo seed data

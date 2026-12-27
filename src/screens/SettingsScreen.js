@@ -375,7 +375,7 @@ export default function SettingsScreen({ navigation }) {
             <View
               style={[
                 styles.iconTile,
-                isLive ? styles.iconTileLive : styles.iconTileDemo,
+                isLive && styles.iconTileLive,
               ]}
             >
               <Ionicons
@@ -528,9 +528,6 @@ const createStyles = (theme) =>
     iconTileLive: {
       backgroundColor: theme.colors.successMuted,
       borderColor: theme.colors.successBorder,
-    },
-    iconTileDemo: {
-      backgroundColor: theme.colors.surfaceElevated,
     },
     stepper: {
       flexDirection: 'row',

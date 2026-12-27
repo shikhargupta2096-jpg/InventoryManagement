@@ -255,9 +255,6 @@ const createStyles = (theme) =>
       borderBottomWidth: 1,
       borderBottomColor: theme.colors.border,
     },
-    bannerLow: {
-      backgroundColor: theme.colors.primaryMuted,
-    },
     bannerOut: {
       backgroundColor: theme.colors.dangerMuted,
     },
@@ -338,7 +335,6 @@ const createStyles = (theme) =>
       position: 'relative',
     },
     reorderFill: {
-      height: '100%',
       borderRadius: 2,
     },
     reorderTick: {

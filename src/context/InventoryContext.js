@@ -29,7 +29,6 @@ export function InventoryProvider({ children }) {
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(false);
-  const [syncError, setSyncError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -39,7 +38,6 @@ export function InventoryProvider({ children }) {
         setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
         setCategories((prev) => (prev.length > 0 ? prev : DEFAULT_CATEGORIES));
         setIsLive(false);
-        setSyncError(null);
         setLoading(false);
       }, 280);
       return () => clearTimeout(timer);
@@ -56,14 +54,12 @@ export function InventoryProvider({ children }) {
         }));
         setProducts(list);
         setIsLive(true);
-        setSyncError(null);
         setLoading(false);
       },
       (err) => {
         console.warn('Firestore listener error, falling back to demo data:', err?.message);
         setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
         setIsLive(false);
-        setSyncError('Offline demo mode');
         setLoading(false);
       }
     );
@@ -410,7 +406,6 @@ export function InventoryProvider({ children }) {
       categories,
       loading,
       isLive,
-      syncError,
       stats,
       refresh,
       addProduct,
@@ -430,7 +425,6 @@ export function InventoryProvider({ children }) {
       categories,
       loading,
       isLive,
-      syncError,
       stats,
       refresh,
       addProduct,

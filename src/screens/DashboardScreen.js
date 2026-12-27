@@ -329,7 +329,7 @@ export default function DashboardScreen({ navigation }) {
               <TouchableOpacity
                 style={[
                   styles.kpiCard,
-                  stats.lowStockCount > 0 && styles.kpiCardWarning,
+                  stats.lowStockCount > 0 && styles.kpiCardActive,
                 ]}
                 onPress={() => handleOpenAlerts('low')}
                 activeOpacity={0.75}
@@ -362,7 +362,7 @@ export default function DashboardScreen({ navigation }) {
               <TouchableOpacity
                 style={[
                   styles.kpiCard,
-                  stats.outOfStockCount > 0 && styles.kpiCardDanger,
+                  stats.outOfStockCount > 0 && styles.kpiCardActive,
                 ]}
                 onPress={() => handleOpenAlerts('out')}
                 activeOpacity={0.75}
@@ -682,10 +682,7 @@ const createStyles = (theme) =>
       borderColor: theme.colors.border,
       padding: theme.spacing.m,
     },
-    kpiCardWarning: {
-      borderColor: theme.colors.borderStrong,
-    },
-    kpiCardDanger: {
+    kpiCardActive: {
       borderColor: theme.colors.borderStrong,
     },
     kpiTop: {
@@ -798,6 +795,5 @@ const createStyles = (theme) =>
     barFill: {
       height: '100%',
       borderRadius: 2,
-      backgroundColor: theme.colors.primary,
     },
   });

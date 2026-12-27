@@ -427,7 +427,6 @@ const createStyles = (theme) =>
     },
     chipsContent: {
       paddingHorizontal: theme.spacing.m,
-      gap: 7,
     },
     chip: {
       paddingHorizontal: 12,
