@@ -95,12 +95,34 @@ describe('SettingsScreen UI', () => {
     );
   });
 
-  test('exports CSV via Share, opens CategoryManager, and resets demo data', async () => {
+  test('exports CSV via Share, opens ShareCatalog and CategoryManager, and resets demo data', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(<SettingsScreen navigation={navigation} />);
 
+    await fireEvent.press(screen.getByText('Share Catalog PDF'));
+    expect(navigation.navigate).toHaveBeenCalledWith('ShareCatalog');
+
     await fireEvent.press(screen.getByText('Manage Categories'));
     expect(navigation.navigate).toHaveBeenCalledWith('CategoryManager');
+
+    // Verify LUMINA Business Profile defaults are pre-populated and persisted on edit
+    const nameInput = screen.getByLabelText('Business name');
+    expect(nameInput.props.value).toBe('LUMINA The Designer Light Store');
+    expect(screen.getByLabelText('Business phone').props.value).toBe(
+      '+91 8317036078'
+    );
+    expect(screen.getByLabelText('Business address').props.value).toBe(
+      'Ram Nagar Colony Lakhimpur Kheri'
+    );
+    await fireEvent.changeText(nameInput, 'LUMINA Studio');
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@lighting_inventory_business_profile',
+      JSON.stringify({
+        name: 'LUMINA Studio',
+        phone: '+91 8317036078',
+        address: 'Ram Nagar Colony Lakhimpur Kheri',
+      })
+    );
 
     await fireEvent.press(screen.getByText('Export Inventory (CSV)'));
     expect(shareSpy).toHaveBeenCalledTimes(1);

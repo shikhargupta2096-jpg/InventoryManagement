@@ -29,6 +29,7 @@ import AlertsScreen from './src/screens/AlertsScreen';
 import AddProductScreen from './src/screens/AddProductScreen';
 import CategoryManagerScreen from './src/screens/CategoryManagerScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import ShareCatalogScreen from './src/screens/ShareCatalogScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -140,6 +141,14 @@ function AppShell() {
           options={{
             presentation: 'modal',
             title: 'Settings',
+          }}
+        />
+        <Stack.Screen
+          name="ShareCatalog"
+          component={ShareCatalogScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Share Catalog PDF',
           }}
         />
       </Stack.Navigator>

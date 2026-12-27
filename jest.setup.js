@@ -77,6 +77,33 @@ jest.mock('react-native-safe-area-context', () => {
   };
 });
 
+jest.mock('expo-print', () => ({
+  printToFileAsync: jest.fn(async () => ({
+    uri: 'file:///host-cache/Print/mock-catalog.pdf',
+    base64: 'JVBERi0xLjQKbW9jaw==',
+  })),
+}));
+
+jest.mock('expo-file-system', () => {
+  const mockCreate = jest.fn();
+  const mockWrite = jest.fn(async () => undefined);
+  return {
+    Paths: { cache: { uri: 'file:///scoped-cache/' } },
+    File: jest.fn((dir, name) => ({
+      uri: `${dir.uri}${name}`,
+      create: mockCreate,
+      write: mockWrite,
+    })),
+    __mockCreate: mockCreate,
+    __mockWrite: mockWrite,
+  };
+});
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
 // Keep Firebase safely unconfigured so tests run deterministically in Demo Mode
 jest.mock('firebase/app', () => ({
   initializeApp: jest.fn(() => ({})),

@@ -9,6 +9,7 @@ import React, {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   CURRENCIES,
+  DEFAULT_BUSINESS_PROFILE,
   DEFAULT_CURRENCY,
   DEFAULT_QUOTE_MARKUP,
   formatCurrency,
@@ -17,6 +18,7 @@ import {
 const STORAGE_KEY_CURRENCY = '@lighting_inventory_currency';
 const STORAGE_KEY_MIN_STOCK = '@lighting_inventory_default_min_stock';
 const STORAGE_KEY_QUOTE_MARKUP = '@lighting_inventory_quote_markup';
+const STORAGE_KEY_BUSINESS_PROFILE = '@lighting_inventory_business_profile';
 
 const SettingsContext = createContext(null);
 
@@ -24,6 +26,9 @@ export function SettingsProvider({ children }) {
   const [currency, setCurrencyState] = useState(DEFAULT_CURRENCY);
   const [defaultMinStock, setDefaultMinStockState] = useState(5);
   const [quoteMarkup, setQuoteMarkupState] = useState(DEFAULT_QUOTE_MARKUP);
+  const [businessProfile, setBusinessProfileState] = useState(
+    DEFAULT_BUSINESS_PROFILE
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -31,8 +36,9 @@ export function SettingsProvider({ children }) {
       AsyncStorage.getItem(STORAGE_KEY_CURRENCY),
       AsyncStorage.getItem(STORAGE_KEY_MIN_STOCK),
       AsyncStorage.getItem(STORAGE_KEY_QUOTE_MARKUP),
+      AsyncStorage.getItem(STORAGE_KEY_BUSINESS_PROFILE),
     ])
-      .then(([savedCurrency, savedMinStock, savedMarkup]) => {
+      .then(([savedCurrency, savedMinStock, savedMarkup, savedProfile]) => {
         if (!mounted) return;
         if (
           savedCurrency &&
@@ -50,6 +56,29 @@ export function SettingsProvider({ children }) {
           const parsed = parseInt(savedMarkup, 10);
           if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 500) {
             setQuoteMarkupState(parsed);
+          }
+        }
+        if (savedProfile) {
+          try {
+            const parsed = JSON.parse(savedProfile);
+            if (parsed && typeof parsed === 'object') {
+              setBusinessProfileState({
+                name:
+                  typeof parsed.name === 'string'
+                    ? parsed.name
+                    : DEFAULT_BUSINESS_PROFILE.name,
+                phone:
+                  typeof parsed.phone === 'string'
+                    ? parsed.phone
+                    : DEFAULT_BUSINESS_PROFILE.phone,
+                address:
+                  typeof parsed.address === 'string'
+                    ? parsed.address
+                    : DEFAULT_BUSINESS_PROFILE.address,
+              });
+            }
+          } catch (err) {
+            console.warn('Could not parse business profile:', err?.message);
           }
         }
       })
@@ -96,6 +125,24 @@ export function SettingsProvider({ children }) {
     [quoteMarkup]
   );
 
+  const setBusinessProfile = useCallback((patch) => {
+    setBusinessProfileState((prev) => {
+      const next = {
+        name: typeof patch?.name === 'string' ? patch.name : prev.name,
+        phone: typeof patch?.phone === 'string' ? patch.phone : prev.phone,
+        address:
+          typeof patch?.address === 'string' ? patch.address : prev.address,
+      };
+      AsyncStorage.setItem(
+        STORAGE_KEY_BUSINESS_PROFILE,
+        JSON.stringify(next)
+      ).catch((err) => {
+        console.warn('Could not save business profile:', err?.message);
+      });
+      return next;
+    });
+  }, []);
+
   const formatMoney = useCallback(
     (amount) => formatCurrency(amount, currency),
     [currency]
@@ -110,6 +157,8 @@ export function SettingsProvider({ children }) {
       quoteMarkup,
       setQuoteMarkup,
       applyQuoteMarkup,
+      businessProfile,
+      setBusinessProfile,
       formatMoney,
     }),
     [
@@ -120,6 +169,8 @@ export function SettingsProvider({ children }) {
       quoteMarkup,
       setQuoteMarkup,
       applyQuoteMarkup,
+      businessProfile,
+      setBusinessProfile,
       formatMoney,
     ]
   );

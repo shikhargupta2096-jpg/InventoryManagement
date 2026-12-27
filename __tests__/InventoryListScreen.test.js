@@ -65,7 +65,7 @@ describe('InventoryListScreen UI', () => {
     expect(screen.getByText('Vintage Edison Bulb ST64')).toBeTruthy();
   });
 
-  test('respects initialCategory route param from Dashboard', async () => {
+  test('respects initialCategory route param and opens ShareCatalog modal', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(
       <InventoryListScreen
@@ -76,5 +76,12 @@ describe('InventoryListScreen UI', () => {
 
     expect(screen.getByText('3 products')).toBeTruthy();
     expect(screen.getByText('Nordic Opal Pendant Fixture')).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Share catalog PDF' })
+    );
+    expect(navigation.navigate).toHaveBeenCalledWith('ShareCatalog', {
+      initialCategory: 'Fixture',
+    });
   });
 });
