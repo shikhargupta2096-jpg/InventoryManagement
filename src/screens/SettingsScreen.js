@@ -47,6 +47,8 @@ export default function SettingsScreen({ navigation }) {
     quoteMarkup,
     setQuoteMarkup,
     applyQuoteMarkup,
+    businessProfile,
+    setBusinessProfile,
     formatMoney,
   } = useSettings();
   const [markupDraft, setMarkupDraft] = useState(String(quoteMarkup));
@@ -313,6 +315,35 @@ export default function SettingsScreen({ navigation }) {
         <TouchableOpacity
           style={styles.row}
           activeOpacity={0.7}
+          onPress={() => navigation.navigate('ShareCatalog')}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="document-text-outline"
+                size={17}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Share Catalog PDF</Text>
+              <Text style={styles.rowSubtitle}>
+                Build a customer brochure by category
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
           onPress={() => navigation.navigate('CategoryManager')}
         >
           <View style={styles.rowLeft}>
@@ -365,6 +396,47 @@ export default function SettingsScreen({ navigation }) {
             color={theme.colors.textTertiary}
           />
         </TouchableOpacity>
+      </View>
+
+      {/* Business Profile (PDF Branding) */}
+      <Text style={styles.sectionLabel}>BUSINESS PROFILE</Text>
+      <View style={styles.card}>
+        <View style={styles.inputField}>
+          <Text style={styles.fieldLabel}>Showroom Name</Text>
+          <TextInput
+            style={styles.textInput}
+            value={businessProfile.name}
+            onChangeText={(text) => setBusinessProfile({ name: text })}
+            placeholder="Optional — shown on PDF header"
+            placeholderTextColor={theme.colors.textTertiary}
+            accessibilityLabel="Business name"
+          />
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.inputField}>
+          <Text style={styles.fieldLabel}>Phone / WhatsApp</Text>
+          <TextInput
+            style={[styles.textInput, theme.tabular]}
+            value={businessProfile.phone}
+            onChangeText={(text) => setBusinessProfile({ phone: text })}
+            placeholder="Optional — e.g. +91 8317036078"
+            placeholderTextColor={theme.colors.textTertiary}
+            keyboardType="phone-pad"
+            accessibilityLabel="Business phone"
+          />
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.inputField}>
+          <Text style={styles.fieldLabel}>Address / Instagram</Text>
+          <TextInput
+            style={styles.textInput}
+            value={businessProfile.address}
+            onChangeText={(text) => setBusinessProfile({ address: text })}
+            placeholder="Optional — shown on PDF header"
+            placeholderTextColor={theme.colors.textTertiary}
+            accessibilityLabel="Business address"
+          />
+        </View>
       </View>
 
       {/* Data & Sync */}
@@ -577,6 +649,22 @@ const createStyles = (theme) =>
       fontSize: 12,
       fontFamily: theme.fonts.semibold,
       marginLeft: 1,
+    },
+    inputField: {
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 11,
+    },
+    fieldLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 11,
+      fontFamily: theme.fonts.medium,
+      marginBottom: 4,
+    },
+    textInput: {
+      color: theme.colors.text,
+      fontSize: 14,
+      fontFamily: theme.fonts.medium,
+      paddingVertical: 2,
     },
     footer: {
       alignItems: 'center',

@@ -183,6 +183,24 @@ export default function InventoryListScreen({ navigation, route }) {
             </Text>
           </View>
         </View>
+        <TouchableOpacity
+          style={styles.shareCatalogBtn}
+          activeOpacity={0.75}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            navigation.navigate('ShareCatalog', {
+              initialCategory: activeFilter,
+            });
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Share catalog PDF"
+        >
+          <Ionicons
+            name="share-outline"
+            size={17}
+            color={theme.colors.textSecondary}
+          />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.searchWrapper}>
@@ -400,6 +418,16 @@ const createStyles = (theme) =>
       color: theme.colors.textSecondary,
       fontSize: 12,
       fontWeight: '600',
+    },
+    shareCatalogBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: theme.borderRadius.pill,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     searchWrapper: {
       paddingHorizontal: theme.spacing.m,

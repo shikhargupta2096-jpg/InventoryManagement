@@ -4,6 +4,13 @@ export const DEFAULT_CURRENCY = '₹';
 // Default customer quote markup percentage (e.g. 70 = +70%)
 export const DEFAULT_QUOTE_MARKUP = 70;
 
+// Default showroom branding printed on customer catalog PDFs (editable in Settings)
+export const DEFAULT_BUSINESS_PROFILE = {
+  name: 'LUMINA The Designer Light Store',
+  phone: '+91 8317036078',
+  address: 'Ram Nagar Colony Lakhimpur Kheri',
+};
+
 export const CURRENCIES = [
   { key: '₹', label: '₹ INR', locale: 'en-IN' },
   { key: '$', label: '$ USD', locale: 'en-US' },
