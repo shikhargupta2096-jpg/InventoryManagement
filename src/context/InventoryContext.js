@@ -5,105 +5,194 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
 } from 'react';
-import {
-  collection,
-  onSnapshot,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  increment,
-} from 'firebase/firestore';
-import { db, isFirebaseConfigured } from '../config/firebase';
+import { isSupabaseConfigured, supabase } from '../config/supabase';
+import { useAuth } from './AuthContext';
 import {
   CATEGORIES as DEFAULT_CATEGORIES,
   MOCK_PRODUCTS,
   getStockStatus,
 } from '../utils/constants';
+import {
+  fromDbCategory,
+  fromDbProduct,
+  toDbCategory,
+  toDbProduct,
+} from '../utils/supabaseMappers';
 
 const InventoryContext = createContext(null);
 
 export function InventoryProvider({ children }) {
+  const { user, demoMode } = useAuth();
+  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
+
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(false);
+  const [syncError, setSyncError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const activeCloudUserRef = useRef(null);
+
+  const fetchCloudData = useCallback(
+    async (activeUserId) => {
+      const [prodRes, catRes] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('user_id', activeUserId)
+          .order('name', { ascending: true }),
+        supabase
+          .from('categories')
+          .select('*')
+          .eq('user_id', activeUserId)
+          .order('label', { ascending: true }),
+      ]);
+
+      if (prodRes.error) throw prodRes.error;
+      if (catRes.error) throw catRes.error;
+
+      const mappedProducts = (prodRes.data || [])
+        .map(fromDbProduct)
+        .filter(Boolean);
+      const mappedCategories = (catRes.data || [])
+        .map(fromDbCategory)
+        .filter(Boolean);
+
+      return {
+        mappedProducts,
+        mappedCategories:
+          mappedCategories.length > 0 ? mappedCategories : DEFAULT_CATEGORIES,
+      };
+    },
+    []
+  );
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db) {
-      // Instant demo mode without hanging on placeholder Firebase credentials
+    if (!useCloud || !user?.id) {
+      activeCloudUserRef.current = null;
+      // Instant demo mode without waiting on backend configuration
       const timer = setTimeout(() => {
         setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
         setCategories((prev) => (prev.length > 0 ? prev : DEFAULT_CATEGORIES));
         setIsLive(false);
+        setSyncError(null);
         setLoading(false);
       }, 280);
       return () => clearTimeout(timer);
     }
 
-    setLoading(true);
-    const productsRef = collection(db, 'products');
-    const unsubProducts = onSnapshot(
-      productsRef,
-      (snapshot) => {
-        const list = snapshot.docs.map((snap) => ({
-          id: snap.id,
-          ...snap.data(),
-        }));
-        setProducts(list);
-        setIsLive(true);
-        setLoading(false);
-      },
-      (err) => {
-        console.warn('Firestore listener error, falling back to demo data:', err?.message);
-        setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
-        setIsLive(false);
-        setLoading(false);
-      }
-    );
+    let mounted = true;
+    let retryTimer = null;
+    const activeUserId = user.id;
+    const switchedUser = activeCloudUserRef.current !== activeUserId;
+    activeCloudUserRef.current = activeUserId;
 
-    const categoriesRef = collection(db, 'categories');
-    const unsubCategories = onSnapshot(
-      categoriesRef,
-      (snapshot) => {
-        if (snapshot.empty) {
-          setCategories(DEFAULT_CATEGORIES);
-          return;
-        }
-        const list = snapshot.docs.map((snap) => {
-          const data = snap.data();
-          return {
-            id: snap.id,
-            key: data.key || data.label || snap.id,
-            label: data.label || data.key || 'Unnamed',
-            icon: data.icon || 'cube-outline',
-          };
+    // Never leave demo mock rows mixed with a real signed-in account
+    if (switchedUser) {
+      setProducts([]);
+      setCategories(DEFAULT_CATEGORIES);
+    }
+    setLoading(true);
+    setSyncError(null);
+
+    const runFetch = (attempt = 0) => {
+      fetchCloudData(activeUserId)
+        .then(({ mappedProducts, mappedCategories }) => {
+          if (!mounted) return;
+          setProducts(mappedProducts);
+          setCategories(mappedCategories);
+          setIsLive(true);
+          setSyncError(null);
+          setLoading(false);
+        })
+        .catch((err) => {
+          if (!mounted) return;
+          const message = err?.message || 'Could not reach Supabase.';
+          console.warn(`Supabase fetch error (attempt ${attempt + 1}):`, message);
+          if (attempt < 1) {
+            // Retry once automatically to survive post-OAuth resume/network handoff
+            retryTimer = setTimeout(() => runFetch(attempt + 1), 1500);
+            return;
+          }
+          setIsLive(false);
+          setSyncError(message);
+          setLoading(false);
         });
-        list.sort((a, b) => String(a.label).localeCompare(String(b.label)));
-        setCategories(list);
-      },
-      (err) => {
-        console.warn('Categories listener error, using defaults:', err?.message);
-        setCategories((prev) => (prev.length > 0 ? prev : DEFAULT_CATEGORIES));
-      }
-    );
+    };
+
+    runFetch(0);
+
+    // Realtime sync across multiple phones signed into the same Google account
+    let channel = null;
+    try {
+      channel = supabase
+        .channel(`lumina-inventory-${activeUserId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'products',
+            filter: `user_id=eq.${activeUserId}`,
+          },
+          () => {
+            fetchCloudData(activeUserId)
+              .then(({ mappedProducts }) => {
+                if (mounted) {
+                  setProducts(mappedProducts);
+                  setIsLive(true);
+                  setSyncError(null);
+                }
+              })
+              .catch(() => {});
+          }
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'categories',
+            filter: `user_id=eq.${activeUserId}`,
+          },
+          () => {
+            fetchCloudData(activeUserId)
+              .then(({ mappedCategories }) => {
+                if (mounted) {
+                  setCategories(mappedCategories);
+                  setIsLive(true);
+                  setSyncError(null);
+                }
+              })
+              .catch(() => {});
+          }
+        )
+        .subscribe();
+    } catch (err) {
+      console.warn('Supabase realtime setup skipped:', err?.message);
+    }
 
     return () => {
-      unsubProducts();
-      unsubCategories();
+      mounted = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (channel) {
+        try {
+          supabase.removeChannel?.(channel);
+        } catch {}
+      }
     };
-  }, [reloadKey]);
+  }, [useCloud, user?.id, reloadKey, fetchCloudData]);
 
   const refresh = useCallback(() => {
-    if (isFirebaseConfigured && db) {
+    if (useCloud) {
       setReloadKey((k) => k + 1);
     } else {
       setLoading(true);
       setTimeout(() => setLoading(false), 260);
     }
-  }, []);
+  }, [useCloud]);
 
   const addProduct = useCallback(
     async (data) => {
@@ -118,12 +207,22 @@ export function InventoryProvider({ children }) {
         stock: Math.max(0, Number(data.stock) || 0),
         minStock: Math.max(0, Number(data.minStock) || 0),
         price: Math.max(0, Number(data.price) || 0),
+        imageUrl: data.imageUrl || undefined,
         createdAt: now,
         updatedAt: now,
       };
 
-      if (isFirebaseConfigured && db && isLive) {
-        await addDoc(collection(db, 'products'), payload);
+      if (useCloud && isLive && user?.id) {
+        const { data: inserted, error } = await supabase
+          .from('products')
+          .insert(toDbProduct(payload, user.id))
+          .select('*')
+          .single();
+        if (error) throw error;
+        const mapped = fromDbProduct(inserted);
+        if (mapped) {
+          setProducts((prev) => [mapped, ...prev]);
+        }
       } else {
         setProducts((prev) => [
           { id: `local-${Date.now()}`, ...payload },
@@ -131,7 +230,7 @@ export function InventoryProvider({ children }) {
         ]);
       }
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const updateProduct = useCallback(
@@ -146,18 +245,32 @@ export function InventoryProvider({ children }) {
         stock: Math.max(0, Number(data.stock) || 0),
         minStock: Math.max(0, Number(data.minStock) || 0),
         price: Math.max(0, Number(data.price) || 0),
+        imageUrl: data.imageUrl || undefined,
         updatedAt: new Date().toISOString(),
       };
 
-      if (isFirebaseConfigured && db && isLive) {
-        await updateDoc(doc(db, 'products', id), payload);
+      if (useCloud && isLive && user?.id) {
+        const { data: updated, error } = await supabase
+          .from('products')
+          .update(toDbProduct(payload))
+          .eq('id', id)
+          .eq('user_id', user.id)
+          .select('*')
+          .single();
+        if (error) throw error;
+        const mapped = fromDbProduct(updated);
+        if (mapped) {
+          setProducts((prev) =>
+            prev.map((item) => (item.id === id ? mapped : item))
+          );
+        }
       } else {
         setProducts((prev) =>
           prev.map((item) => (item.id === id ? { ...item, ...payload } : item))
         );
       }
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const adjustStock = useCallback(
@@ -167,78 +280,101 @@ export function InventoryProvider({ children }) {
       const nextStock = Math.max(0, (Number(target.stock) || 0) + delta);
       if (nextStock === target.stock) return;
 
-      const appliedDelta = nextStock - (Number(target.stock) || 0);
+      const updatedAt = new Date().toISOString();
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, stock: nextStock, updatedAt } : item
+        )
+      );
 
-      if (isFirebaseConfigured && db && isLive) {
-        // Optimistic update handled seamlessly by Firestore local cache/listener
-        await updateDoc(doc(db, 'products', id), {
-          stock: increment(appliedDelta),
-          updatedAt: new Date().toISOString(),
-        });
-      } else {
-        setProducts((prev) =>
-          prev.map((item) =>
-            item.id === id
-              ? { ...item, stock: nextStock, updatedAt: new Date().toISOString() }
-              : item
-          )
-        );
+      if (useCloud && isLive && user?.id) {
+        const { error } = await supabase
+          .from('products')
+          .update({ stock: nextStock })
+          .eq('id', id)
+          .eq('user_id', user.id);
+        if (error) {
+          console.warn('Could not sync stock adjustment:', error.message);
+          setProducts((prev) =>
+            prev.map((item) => (item.id === id ? target : item))
+          );
+        }
       }
     },
-    [products, isLive]
+    [products, useCloud, isLive, user?.id]
   );
 
   const setStock = useCallback(
     async (id, nextValue) => {
       const safeStock = Math.max(0, Math.round(Number(nextValue) || 0));
-      if (isFirebaseConfigured && db && isLive) {
-        await updateDoc(doc(db, 'products', id), {
-          stock: safeStock,
-          updatedAt: new Date().toISOString(),
-        });
-      } else {
-        setProducts((prev) =>
-          prev.map((item) =>
-            item.id === id
-              ? { ...item, stock: safeStock, updatedAt: new Date().toISOString() }
-              : item
-          )
-        );
+      const previous = products.find((p) => p.id === id);
+      const updatedAt = new Date().toISOString();
+
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, stock: safeStock, updatedAt } : item
+        )
+      );
+
+      if (useCloud && isLive && user?.id) {
+        const { error } = await supabase
+          .from('products')
+          .update({ stock: safeStock })
+          .eq('id', id)
+          .eq('user_id', user.id);
+        if (error) {
+          console.warn('Could not sync bulk stock update:', error.message);
+          if (previous) {
+            setProducts((prev) =>
+              prev.map((item) => (item.id === id ? previous : item))
+            );
+          }
+          throw error;
+        }
       }
     },
-    [isLive]
+    [products, useCloud, isLive, user?.id]
   );
 
   const deleteProduct = useCallback(
     async (id) => {
       const target = products.find((item) => item.id === id) || null;
-      if (isFirebaseConfigured && db && isLive) {
-        await deleteDoc(doc(db, 'products', id));
-      } else {
-        setProducts((prev) => prev.filter((item) => item.id !== id));
+      if (useCloud && isLive && user?.id) {
+        const { error } = await supabase
+          .from('products')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', user.id);
+        if (error) throw error;
       }
+      setProducts((prev) => prev.filter((item) => item.id !== id));
       return target;
     },
-    [isLive, products]
+    [useCloud, isLive, user?.id, products]
   );
 
   const restoreProduct = useCallback(
     async (product) => {
       if (!product) return;
-      const { id, ...rest } = product;
-      if (isFirebaseConfigured && db && isLive) {
-        await addDoc(collection(db, 'products'), {
-          ...rest,
-          updatedAt: new Date().toISOString(),
-        });
+      if (useCloud && isLive && user?.id) {
+        const { data: inserted, error } = await supabase
+          .from('products')
+          .insert(toDbProduct(product, user.id))
+          .select('*')
+          .single();
+        if (error) throw error;
+        const mapped = fromDbProduct(inserted);
+        if (mapped) {
+          setProducts((prev) => [mapped, ...prev]);
+        }
       } else {
         setProducts((prev) => {
-          if (prev.some((p) => p.id === id)) return prev;
+          if (prev.some((p) => p.id === product.id)) return prev;
           return [product, ...prev];
         });
       }
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const addCategory = useCallback(
@@ -253,8 +389,17 @@ export function InventoryProvider({ children }) {
         createdAt: new Date().toISOString(),
       };
 
-      if (isFirebaseConfigured && db && isLive) {
-        await addDoc(collection(db, 'categories'), payload);
+      if (useCloud && isLive && user?.id) {
+        const { data: inserted, error } = await supabase
+          .from('categories')
+          .insert(toDbCategory(payload, user.id))
+          .select('*')
+          .single();
+        if (error) throw error;
+        const mapped = fromDbCategory(inserted);
+        if (mapped) {
+          setCategories((prev) => [...prev, mapped]);
+        }
       } else {
         setCategories((prev) => [
           ...prev,
@@ -262,7 +407,7 @@ export function InventoryProvider({ children }) {
         ]);
       }
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const updateCategory = useCallback(
@@ -272,68 +417,82 @@ export function InventoryProvider({ children }) {
 
       const oldKey = target.key || target.label;
 
-      if (isFirebaseConfigured && db && isLive && target.id) {
-        await updateDoc(doc(db, 'categories', target.id), {
-          key: cleanLabel,
-          label: cleanLabel,
-          icon: icon || target.icon || 'cube-outline',
-          updatedAt: new Date().toISOString(),
-        });
-      } else {
-        setCategories((prev) =>
-          prev.map((c) =>
-            c.key === oldKey
-              ? {
-                  ...c,
-                  key: cleanLabel,
-                  label: cleanLabel,
-                  icon: icon || c.icon || 'cube-outline',
-                }
-              : c
+      if (useCloud && isLive && user?.id && target.id) {
+        const { error } = await supabase
+          .from('categories')
+          .update(toDbCategory({ label: cleanLabel, icon: icon || target.icon }))
+          .eq('id', target.id)
+          .eq('user_id', user.id);
+        if (error) throw error;
+
+        if (oldKey !== cleanLabel) {
+          const { error: prodErr } = await supabase
+            .from('products')
+            .update({ category: cleanLabel })
+            .eq('user_id', user.id)
+            .eq('category', oldKey);
+          if (prodErr) throw prodErr;
+        }
+      }
+
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.key === oldKey
+            ? {
+                ...c,
+                key: cleanLabel,
+                label: cleanLabel,
+                icon: icon || c.icon || 'cube-outline',
+              }
+            : c
+        )
+      );
+
+      if (oldKey !== cleanLabel) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.category === oldKey ? { ...p, category: cleanLabel } : p
           )
         );
       }
-
-      // Keep existing products linked to the renamed category
-      if (oldKey !== cleanLabel) {
-        const affected = products.filter((p) => p.category === oldKey);
-        if (isFirebaseConfigured && db && isLive) {
-          await Promise.all(
-            affected.map((p) =>
-              updateDoc(doc(db, 'products', p.id), { category: cleanLabel })
-            )
-          );
-        } else {
-          setProducts((prev) =>
-            prev.map((p) =>
-              p.category === oldKey ? { ...p, category: cleanLabel } : p
-            )
-          );
-        }
-      }
     },
-    [isLive, products]
+    [useCloud, isLive, user?.id]
   );
 
   const deleteCategory = useCallback(
     async (target) => {
       const oldKey = target.key || target.label;
-      if (isFirebaseConfigured && db && isLive && target.id) {
-        await deleteDoc(doc(db, 'categories', target.id));
-      } else {
-        setCategories((prev) => prev.filter((c) => c.key !== oldKey));
+      if (useCloud && isLive && user?.id && target.id) {
+        const { error } = await supabase
+          .from('categories')
+          .delete()
+          .eq('id', target.id)
+          .eq('user_id', user.id);
+        if (error) throw error;
       }
+      setCategories((prev) => prev.filter((c) => c.key !== oldKey));
       return target;
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const restoreCategory = useCallback(
     async (category) => {
       if (!category) return;
-      const { id, ...rest } = category;
-      if (isFirebaseConfigured && db && isLive) {
-        await addDoc(collection(db, 'categories'), rest);
+      if (useCloud && isLive && user?.id) {
+        const { data: inserted, error } = await supabase
+          .from('categories')
+          .insert(toDbCategory(category, user.id))
+          .select('*')
+          .single();
+        if (error) throw error;
+        const mapped = fromDbCategory(inserted);
+        if (mapped) {
+          setCategories((prev) => {
+            if (prev.some((c) => c.key === mapped.key)) return prev;
+            return [...prev, mapped];
+          });
+        }
       } else {
         setCategories((prev) => {
           if (prev.some((c) => c.key === category.key)) return prev;
@@ -341,7 +500,7 @@ export function InventoryProvider({ children }) {
         });
       }
     },
-    [isLive]
+    [useCloud, isLive, user?.id]
   );
 
   const resetDemoData = useCallback(() => {
@@ -406,6 +565,7 @@ export function InventoryProvider({ children }) {
       categories,
       loading,
       isLive,
+      syncError,
       stats,
       refresh,
       addProduct,
@@ -425,6 +585,7 @@ export function InventoryProvider({ children }) {
       categories,
       loading,
       isLive,
+      syncError,
       stats,
       refresh,
       addProduct,

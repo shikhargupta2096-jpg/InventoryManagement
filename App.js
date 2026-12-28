@@ -18,6 +18,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
+import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { SettingsProvider } from './src/context/SettingsContext';
 import { InventoryProvider, useInventory } from './src/context/InventoryContext';
 import { ToastProvider } from './src/context/ToastContext';
@@ -30,6 +31,7 @@ import AddProductScreen from './src/screens/AddProductScreen';
 import CategoryManagerScreen from './src/screens/CategoryManagerScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import ShareCatalogScreen from './src/screens/ShareCatalogScreen';
+import LoginScreen from './src/screens/LoginScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -77,6 +79,7 @@ function MainTabs({ navigation }) {
 
 function AppShell() {
   const { theme, isDark } = useTheme();
+  const { isSupabaseConfigured, user, authLoading, demoMode } = useAuth();
 
   const navTheme = useMemo(() => {
     const base = isDark ? DarkTheme : DefaultTheme;
@@ -98,6 +101,23 @@ function AppShell() {
       },
     };
   }, [theme, isDark]);
+
+  if (authLoading) {
+    return (
+      <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+      </View>
+    );
+  }
+
+  if (isSupabaseConfigured && !user && !demoMode) {
+    return (
+      <>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <LoginScreen />
+      </>
+    );
+  }
 
   return (
     <NavigationContainer theme={navTheme}>
@@ -171,13 +191,15 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <SettingsProvider>
-          <InventoryProvider>
-            <ToastProvider>
-              <AppShell />
-            </ToastProvider>
-          </InventoryProvider>
-        </SettingsProvider>
+        <AuthProvider>
+          <SettingsProvider>
+            <InventoryProvider>
+              <ToastProvider>
+                <AppShell />
+              </ToastProvider>
+            </InventoryProvider>
+          </SettingsProvider>
+        </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
