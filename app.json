@@ -26,7 +26,14 @@
       "expo-status-bar",
       "expo-font",
       "expo-sharing",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow LUMINA to take photos of lighting fixtures.",
+          "photosPermission": "Allow LUMINA to select fixture photos from your gallery."
+        }
+      ]
     ],
     "extra": {
       "eas": {

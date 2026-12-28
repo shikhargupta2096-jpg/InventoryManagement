@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   Pressable,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -31,7 +32,13 @@ export default function ProductGridCard({
   const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { categories } = useInventory();
+  const [imgError, setImgError] = useState(false);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [item.imageUrl]);
+
+  const showPhoto = Boolean(item.imageUrl) && !imgError;
   const status = getStockStatus(item.stock, item.minStock);
   const iconName = getCategoryIcon(item.category, categories);
   const tempMeta = getColorTempMeta(item.colorTemp);
@@ -66,36 +73,62 @@ export default function ProductGridCard({
         status === 'out' && styles.cardOut,
       ]}
     >
-      {/* Showroom icon banner with subtle Kelvin glow */}
+      {/* Showroom photo / icon banner with subtle Kelvin glow */}
       <View
         style={[
           styles.banner,
-          status === 'out' && styles.bannerOut,
+          status === 'out' && !showPhoto && styles.bannerOut,
         ]}
       >
-        {glowHex ? (
+        {showPhoto ? (
+          <Image
+            source={{ uri: item.imageUrl }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() => setImgError(true)}
+            accessibilityLabel={`${item.name} photo`}
+          />
+        ) : (
           <>
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                hexToRgba(glowHex, 0),
-                hexToRgba(glowHex, theme.isDark ? 0.24 : 0.2),
-              ]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.kelvinBottomBar,
-                { backgroundColor: glowHex },
-              ]}
+            {glowHex ? (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  hexToRgba(glowHex, 0),
+                  hexToRgba(glowHex, theme.isDark ? 0.24 : 0.2),
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <Ionicons
+              name={iconName}
+              size={28}
+              color={
+                status === 'out'
+                  ? theme.colors.danger
+                  : theme.colors.textSecondary
+              }
             />
           </>
+        )}
+        {glowHex ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.kelvinBottomBar,
+              { backgroundColor: glowHex },
+            ]}
+          />
         ) : null}
         {status !== 'in' ? (
-          <View style={styles.statusCorner}>
+          <View
+            style={[
+              styles.statusCorner,
+              showPhoto && styles.statusCornerOnPhoto,
+            ]}
+          >
             <View
               style={[
                 styles.statusDot,
@@ -122,15 +155,6 @@ export default function ProductGridCard({
             </Text>
           </View>
         ) : null}
-        <Ionicons
-          name={iconName}
-          size={28}
-          color={
-            status === 'out'
-              ? theme.colors.danger
-              : theme.colors.textSecondary
-          }
-        />
       </View>
 
       {/* Body */}
@@ -272,6 +296,14 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
+    },
+    statusCornerOnPhoto: {
+      backgroundColor: theme.colors.surface,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: theme.borderRadius.pill,
+      borderWidth: 0.5,
+      borderColor: theme.colors.borderStrong,
     },
     statusDot: {
       width: 6,

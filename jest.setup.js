@@ -87,17 +87,33 @@ jest.mock('expo-print', () => ({
 jest.mock('expo-file-system', () => {
   const mockCreate = jest.fn();
   const mockWrite = jest.fn(async () => undefined);
+  const mockBytes = jest.fn(async () => new Uint8Array([255, 216, 255]));
   return {
     Paths: { cache: { uri: 'file:///scoped-cache/' } },
     File: jest.fn((dir, name) => ({
-      uri: `${dir.uri}${name}`,
+      uri: name ? `${dir.uri}${name}` : dir,
       create: mockCreate,
       write: mockWrite,
+      bytes: mockBytes,
     })),
     __mockCreate: mockCreate,
     __mockWrite: mockWrite,
+    __mockBytes: mockBytes,
   };
 });
+
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  launchCameraAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [{ uri: 'file:///tmp/camera-fixture.jpg' }],
+  })),
+  launchImageLibraryAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [{ uri: 'file:///tmp/gallery-fixture.jpg' }],
+  })),
+}));
 
 jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(async () => true),

@@ -1,5 +1,12 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Pressable,
+  Image,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
@@ -25,7 +32,13 @@ export default function ProductCard({
   const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { categories } = useInventory();
+  const [imgError, setImgError] = useState(false);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [item.imageUrl]);
+
+  const showPhoto = Boolean(item.imageUrl) && !imgError;
   const status = getStockStatus(item.stock, item.minStock);
   const iconName = getCategoryIcon(item.category, categories);
   const tempMeta = getColorTempMeta(item.colorTemp);
@@ -65,43 +78,55 @@ export default function ProductCard({
         status === 'out' && styles.cardOut,
       ]}
     >
-      {/* Left icon tile with subtle Kelvin glow strip */}
+      {/* Left icon tile / real photo with subtle Kelvin glow strip */}
       <View
         style={[
           styles.iconTile,
-          status === 'out' && styles.iconTileOut,
+          status === 'out' && !showPhoto && styles.iconTileOut,
         ]}
       >
-        {glowHex ? (
+        {showPhoto ? (
+          <Image
+            source={{ uri: item.imageUrl }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() => setImgError(true)}
+            accessibilityLabel={`${item.name} photo`}
+          />
+        ) : (
           <>
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
-                hexToRgba(glowHex, 0),
-              ]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.kelvinStrip,
-                { backgroundColor: glowHex },
-              ]}
+            {glowHex ? (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
+                  hexToRgba(glowHex, 0),
+                ]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <Ionicons
+              name={iconName}
+              size={20}
+              color={
+                status === 'out'
+                  ? theme.colors.danger
+                  : theme.colors.textSecondary
+              }
             />
           </>
+        )}
+        {glowHex ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.kelvinStrip,
+              { backgroundColor: glowHex },
+            ]}
+          />
         ) : null}
-        <Ionicons
-          name={iconName}
-          size={20}
-          color={
-            status === 'out'
-              ? theme.colors.danger
-              : theme.colors.textSecondary
-          }
-        />
       </View>
 
       {/* Center metadata — calm typographic hierarchy (no chip clutter) */}
