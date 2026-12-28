@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "LightingInventoryApp",
+    "name": "LUMINA",
     "slug": "LightingInventoryApp",
     "version": "1.0.0",
+    "scheme": "lumina-inventory",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -10,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.lumina.inventory",
       "adaptiveIcon": {
         "backgroundColor": "#0A0A0A",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,7 +25,14 @@
     "plugins": [
       "expo-status-bar",
       "expo-font",
-      "expo-sharing"
-    ]
+      "expo-sharing",
+      "expo-web-browser"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "f6986997-53cd-4433-83f8-2004470cd595"
+      }
+    },
+    "owner": "shikhar.gupta2096"
   }
 }

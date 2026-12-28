@@ -2,6 +2,7 @@ import React from 'react';
 import { render, act } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider } from '../src/context/ThemeContext';
+import { AuthProvider } from '../src/context/AuthContext';
 import { SettingsProvider } from '../src/context/SettingsContext';
 import { InventoryProvider } from '../src/context/InventoryContext';
 import { ToastProvider } from '../src/context/ToastContext';
@@ -20,11 +21,13 @@ export function AllProviders({ children }) {
   return (
     <SafeAreaProvider>
       <ThemeProvider>
-        <SettingsProvider>
-          <InventoryProvider>
-            <ToastProvider>{children}</ToastProvider>
-          </InventoryProvider>
-        </SettingsProvider>
+        <AuthProvider>
+          <SettingsProvider>
+            <InventoryProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </InventoryProvider>
+          </SettingsProvider>
+        </AuthProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

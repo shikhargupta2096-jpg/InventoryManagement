@@ -7,10 +7,12 @@ import {
   ScrollView,
   TouchableOpacity,
   Share,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
@@ -38,6 +40,7 @@ function csvEscape(val) {
 
 export default function SettingsScreen({ navigation }) {
   const { theme, mode, setMode } = useTheme();
+  const { isSupabaseConfigured, user, signOut, exitDemoMode } = useAuth();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     currency,
@@ -56,7 +59,7 @@ export default function SettingsScreen({ navigation }) {
   useEffect(() => {
     setMarkupDraft(String(quoteMarkup));
   }, [quoteMarkup]);
-  const { products, categories, isLive, stats, resetDemoData } =
+  const { products, categories, isLive, loading, syncError, stats, refresh, resetDemoData } =
     useInventory();
   const { showToast } = useToast();
 
@@ -162,6 +165,23 @@ export default function SettingsScreen({ navigation }) {
       message: 'Demo inventory restored to defaults',
       tone: 'success',
     });
+  };
+
+  const handleSignOut = () => {
+    Alert.alert(
+      'Sign out?',
+      'Your inventory remains safely saved in Supabase. Sign back in with Google anytime.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: () => {
+            signOut();
+          },
+        },
+      ]
+    );
   };
 
   return (
@@ -440,7 +460,7 @@ export default function SettingsScreen({ navigation }) {
       </View>
 
       {/* Data & Sync */}
-      <Text style={styles.sectionLabel}>DATA & SYNC</Text>
+      <Text style={styles.sectionLabel}>DATA &amp; SYNC</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           <View style={styles.rowLeft}>
@@ -451,27 +471,143 @@ export default function SettingsScreen({ navigation }) {
               ]}
             >
               <Ionicons
-                name={isLive ? 'cloud-done-outline' : 'cloud-offline-outline'}
+                name={
+                  isLive
+                    ? 'cloud-done-outline'
+                    : isSupabaseConfigured && user && !loading
+                    ? 'warning-outline'
+                    : 'cloud-offline-outline'
+                }
                 size={17}
                 color={
-                  isLive ? theme.colors.success : theme.colors.textSecondary
+                  isLive
+                    ? theme.colors.success
+                    : isSupabaseConfigured && user && !loading
+                    ? theme.colors.warning
+                    : theme.colors.textSecondary
                 }
               />
             </View>
             <View style={styles.syncMeta}>
               <Text style={styles.rowTitle}>
-                {isLive ? 'Cloud Firestore (Live)' : 'Local Demo Mode'}
+                {isLive
+                  ? 'Supabase Cloud (Live)'
+                  : isSupabaseConfigured && user
+                  ? loading
+                    ? 'Connecting to Supabase...'
+                    : 'Cloud Sync Offline'
+                  : isSupabaseConfigured
+                  ? 'Demo Mode (Not Signed In)'
+                  : 'Local Demo Mode'}
               </Text>
               <Text style={styles.rowSubtitle}>
                 {isLive
-                  ? 'Changes sync across devices in real time.'
-                  : 'Add EXPO_PUBLIC_FIREBASE_* env vars to enable cloud sync.'}
+                  ? user?.email
+                    ? `Signed in as ${user.email}`
+                    : 'Changes sync across devices in real time.'
+                  : isSupabaseConfigured && user
+                  ? [
+                      user.email ? `Signed in as ${user.email}` : null,
+                      syncError || 'Waiting for cloud connection...',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : isSupabaseConfigured
+                  ? 'Sign in with Google to sync your private cloud database.'
+                  : 'Add EXPO_PUBLIC_SUPABASE_* keys to .env to enable Google sign-in & cloud sync.'}
               </Text>
             </View>
           </View>
         </View>
 
-        {!isLive ? (
+        {isSupabaseConfigured && user ? (
+          <>
+            {!isLive && !loading ? (
+              <>
+                <View style={styles.divider} />
+                <TouchableOpacity
+                  style={styles.row}
+                  activeOpacity={0.7}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    refresh();
+                  }}
+                >
+                  <View style={styles.rowLeft}>
+                    <View style={styles.iconTile}>
+                      <Ionicons
+                        name="refresh-outline"
+                        size={17}
+                        color={theme.colors.primary}
+                      />
+                    </View>
+                    <View>
+                      <Text style={styles.rowTitle}>Retry Sync</Text>
+                      <Text style={styles.rowSubtitle}>
+                        Reconnect to your Supabase cloud inventory
+                      </Text>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              </>
+            ) : null}
+            <View style={styles.divider} />
+            <TouchableOpacity
+              style={styles.row}
+              activeOpacity={0.7}
+              onPress={handleSignOut}
+            >
+              <View style={styles.rowLeft}>
+                <View style={styles.iconTile}>
+                  <Ionicons
+                    name="log-out-outline"
+                    size={17}
+                    color={theme.colors.danger}
+                  />
+                </View>
+                <View>
+                  <Text style={[styles.rowTitle, { color: theme.colors.danger }]}>
+                    Sign Out
+                  </Text>
+                  <Text style={styles.rowSubtitle}>
+                    Keep your data saved &amp; switch Google accounts
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          </>
+        ) : isSupabaseConfigured ? (
+          <>
+            <View style={styles.divider} />
+            <TouchableOpacity
+              style={styles.row}
+              activeOpacity={0.7}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                navigation.goBack();
+                exitDemoMode();
+              }}
+            >
+              <View style={styles.rowLeft}>
+                <View style={styles.iconTile}>
+                  <Ionicons
+                    name="logo-google"
+                    size={16}
+                    color={theme.colors.primary}
+                  />
+                </View>
+                <View>
+                  <Text style={styles.rowTitle}>Sign In with Google</Text>
+                  <Text style={styles.rowSubtitle}>
+                    Connect your Supabase cloud inventory
+                  </Text>
+                </View>
+              </View>
+            </TouchableOpacity>
+          </>
+        ) : null}
+
+        {!isLive && !(isSupabaseConfigured && user) ? (
           <>
             <View style={styles.divider} />
             <TouchableOpacity

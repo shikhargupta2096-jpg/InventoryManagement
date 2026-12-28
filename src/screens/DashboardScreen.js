@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { getCategoryIcon } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
@@ -30,12 +31,14 @@ const THEME_META = {
 
 export default function DashboardScreen({ navigation }) {
   const { theme, mode, cycleMode } = useTheme();
+  const { isSupabaseConfigured, user } = useAuth();
   const { formatMoney } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     products,
     loading,
     isLive,
+    syncError,
     stats,
     categories,
     refresh,
@@ -135,6 +138,25 @@ export default function DashboardScreen({ navigation }) {
     });
   };
 
+  const isSignedInCloud = isSupabaseConfigured && Boolean(user);
+  const pillLabel = isLive
+    ? 'Live'
+    : isSignedInCloud
+    ? syncError
+      ? 'Offline'
+      : 'Syncing'
+    : 'Demo';
+  const pillDotColor = isLive
+    ? theme.colors.success
+    : isSignedInCloud && syncError
+    ? theme.colors.warning
+    : theme.colors.textTertiary;
+  const pillTextColor = isLive
+    ? theme.colors.success
+    : isSignedInCloud && syncError
+    ? theme.colors.warning
+    : theme.colors.textSecondary;
+
   const attentionPreview = stats.needsAttention.slice(0, 3);
   const maxCatValue = stats.categoryBreakdown.reduce(
     (max, c) => Math.max(max, c.value),
@@ -218,32 +240,20 @@ export default function DashboardScreen({ navigation }) {
               accessibilityLabel="Open settings"
             >
               <View
-                style={[
-                  styles.syncDot,
-                  {
-                    backgroundColor: isLive
-                      ? theme.colors.success
-                      : theme.colors.textTertiary,
-                  },
-                ]}
+                style={[styles.syncDot, { backgroundColor: pillDotColor }]}
               />
-              <Text
-                style={[
-                  styles.syncText,
-                  {
-                    color: isLive
-                      ? theme.colors.success
-                      : theme.colors.textSecondary,
-                  },
-                ]}
-              >
-                {isLive ? 'Live' : 'Demo'}
+              <Text style={[styles.syncText, { color: pillTextColor }]}>
+                {pillLabel}
               </Text>
               <Ionicons
                 name="settings-outline"
                 size={12}
                 color={
-                  isLive ? theme.colors.success : theme.colors.textTertiary
+                  isLive
+                    ? theme.colors.success
+                    : isSignedInCloud && syncError
+                    ? theme.colors.warning
+                    : theme.colors.textTertiary
                 }
               />
             </TouchableOpacity>

@@ -104,6 +104,24 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(async () => undefined),
 }));
 
+jest.mock('./src/config/supabase', () => ({
+  isSupabaseConfigured: false,
+  supabase: null,
+}));
+
+jest.mock('@supabase/supabase-js', () => ({
+  createClient: jest.fn(() => null),
+}));
+
+jest.mock('expo-auth-session', () => ({
+  makeRedirectUri: jest.fn(() => 'lumina-inventory://auth/callback'),
+}));
+
+jest.mock('expo-web-browser', () => ({
+  maybeCompleteAuthSession: jest.fn(),
+  openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })),
+}));
+
 // Keep Firebase safely unconfigured so tests run deterministically in Demo Mode
 jest.mock('firebase/app', () => ({
   initializeApp: jest.fn(() => ({})),
