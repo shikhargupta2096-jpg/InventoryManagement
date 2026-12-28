@@ -89,4 +89,25 @@ describe('AddProductScreen UI', () => {
     expect(navigation.goBack).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Undo')).toBeTruthy();
   });
+
+  test('picks and removes product photo via Camera and Gallery controls', async () => {
+    const navigation = createMockNavigation();
+    await renderWithProviders(
+      <AddProductScreen navigation={navigation} route={{ params: {} }} />
+    );
+
+    expect(screen.queryByLabelText('Selected product photo')).toBeNull();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Choose product photo from gallery' })
+    );
+    expect(screen.getByLabelText('Selected product photo').props.source).toEqual({
+      uri: 'file:///tmp/gallery-fixture.jpg',
+    });
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Remove product photo' })
+    );
+    expect(screen.queryByLabelText('Selected product photo')).toBeNull();
+  });
 });

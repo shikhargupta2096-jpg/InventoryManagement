@@ -13,6 +13,7 @@ import {
   Platform,
   ScrollView,
   useWindowDimensions,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -46,8 +47,8 @@ export default function ProductDetailSheet({
   const { height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
-  // Only wrap in ScrollView on very short screens so gestures never fight Android ScrollView
-  const useScrollWrapper = windowHeight < 620;
+  // Only wrap in ScrollView on short screens so gestures never fight Android ScrollView
+  const useScrollWrapper = windowHeight < 660;
   const offscreenY = Math.max(640, windowHeight * 0.85);
 
   // Keep live product synced if stock changes while sheet stays open
@@ -58,6 +59,11 @@ export default function ProductDetailSheet({
 
   const [visible, setVisible] = useState(false);
   const [quoteQty, setQuoteQty] = useState(1);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [liveProduct?.imageUrl]);
 
   // JS-driven Animated.Values ensure reliable live PanResponder.setValue inside Android Fabric Modal
   const backdropOpacity = useRef(new Animated.Value(0)).current;
@@ -239,6 +245,7 @@ export default function ProductDetailSheet({
   const isShort = quoteQty > stock;
 
   const status = getStockStatus(stock, minStock);
+  const showPhoto = Boolean(liveProduct.imageUrl) && !imgError;
   const iconName = getCategoryIcon(liveProduct.category, categories);
   const tempMeta = getColorTempMeta(liveProduct.colorTemp);
   const glowHex = tempMeta ? tempMeta.glowColor || tempMeta.color : null;
@@ -292,44 +299,62 @@ export default function ProductDetailSheet({
 
   const cardInner = (
     <>
-      {/* Kelvin glow banner */}
+      {/* Hero photo / Kelvin glow banner */}
       <View
         style={[
           styles.banner,
-          status === 'out' && styles.bannerOut,
+          showPhoto && styles.bannerPhoto,
+          status === 'out' && !showPhoto && styles.bannerOut,
         ]}
       >
-        {glowHex ? (
+        {showPhoto ? (
+          <Image
+            source={{ uri: liveProduct.imageUrl }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() => setImgError(true)}
+            accessibilityLabel={`${liveProduct.name} photo`}
+          />
+        ) : (
           <>
-            <LinearGradient
-              pointerEvents="none"
-              colors={[
-                hexToRgba(glowHex, 0),
-                hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
-              ]}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View
-              pointerEvents="none"
-              style={[styles.kelvinBar, { backgroundColor: glowHex }]}
+            {glowHex ? (
+              <LinearGradient
+                pointerEvents="none"
+                colors={[
+                  hexToRgba(glowHex, 0),
+                  hexToRgba(glowHex, theme.isDark ? 0.28 : 0.22),
+                ]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <Ionicons
+              name={iconName}
+              size={36}
+              color={
+                status === 'out'
+                  ? theme.colors.danger
+                  : theme.colors.textSecondary
+              }
             />
           </>
+        )}
+
+        {glowHex ? (
+          <View
+            pointerEvents="none"
+            style={[styles.kelvinBar, { backgroundColor: glowHex }]}
+          />
         ) : null}
 
-        <Ionicons
-          name={iconName}
-          size={36}
-          color={
-            status === 'out'
-              ? theme.colors.danger
-              : theme.colors.textSecondary
-          }
-        />
-
         {status !== 'in' ? (
-          <View style={styles.statusCorner}>
+          <View
+            style={[
+              styles.statusCorner,
+              showPhoto && styles.statusCornerOnPhoto,
+            ]}
+          >
             <View
               style={[styles.statusDot, { backgroundColor: statusColor }]}
             />
@@ -640,6 +665,9 @@ const createStyles = (theme) =>
       position: 'relative',
       marginBottom: 14,
     },
+    bannerPhoto: {
+      height: 184,
+    },
     bannerOut: {
       backgroundColor: theme.colors.dangerMuted,
       borderColor: theme.colors.dangerBorder,
@@ -658,6 +686,14 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
+    },
+    statusCornerOnPhoto: {
+      backgroundColor: theme.colors.surface,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: theme.borderRadius.pill,
+      borderWidth: 1,
+      borderColor: theme.colors.borderStrong,
     },
     statusDot: {
       width: 6.5,

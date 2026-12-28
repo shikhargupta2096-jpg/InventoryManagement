@@ -79,4 +79,18 @@ describe('ProductCard UI', () => {
     await fireEvent.press(screen.getByTestId('icon-add'));
     expect(onAdjustStock).toHaveBeenCalledWith(SAMPLE_PRODUCT_OUT.id, 1);
   });
+
+  test('renders real fixture photo when imageUrl is present', async () => {
+    const withPhoto = {
+      ...SAMPLE_PRODUCT_HEALTHY,
+      imageUrl: 'https://cdn.example.com/nordic-pendant.jpg',
+    };
+
+    await renderWithProviders(<ProductCard item={withPhoto} />);
+
+    const img = screen.getByLabelText('Nordic Opal Pendant Fixture photo');
+    expect(img.props.source).toEqual({
+      uri: 'https://cdn.example.com/nordic-pendant.jpg',
+    });
+  });
 });

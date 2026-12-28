@@ -9,18 +9,26 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { COLOR_TEMPS, FINISH_PRESETS } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
+import {
+  pickProductPhoto,
+  removeProductPhoto,
+  uploadProductPhoto,
+} from '../utils/productPhotos';
 import SlidingChipGroup from '../components/SlidingChipGroup';
 
 export default function AddProductScreen({ navigation, route }) {
   const { theme } = useTheme();
+  const { user, demoMode } = useAuth();
   const { currency, defaultMinStock } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -55,7 +63,23 @@ export default function AddProductScreen({ navigation, route }) {
   const [price, setPrice] = useState(
     editingProduct ? String(editingProduct.price ?? '') : ''
   );
+  const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handlePickPhoto = async (source) => {
+    Haptics.selectionAsync().catch(() => {});
+    try {
+      const picked = await pickProductPhoto(source);
+      if (!picked.canceled && picked.uri) {
+        setImageUrl(picked.uri);
+      }
+    } catch (err) {
+      Alert.alert(
+        'Photo unavailable',
+        err?.message || 'Could not open camera or photo library.'
+      );
+    }
+  };
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -117,6 +141,18 @@ export default function AddProductScreen({ navigation, route }) {
 
     setIsSubmitting(true);
     try {
+      const previousImageUrl = editingProduct?.imageUrl || '';
+      const activeUserId = demoMode ? null : user?.id || null;
+      let finalImageUrl = imageUrl.trim() || null;
+
+      if (finalImageUrl && finalImageUrl !== previousImageUrl) {
+        finalImageUrl = await uploadProductPhoto({
+          uri: finalImageUrl,
+          sku: trimmedSku,
+          userId: activeUserId,
+        });
+      }
+
       const payload = {
         name: trimmedName,
         sku: trimmedSku,
@@ -127,10 +163,14 @@ export default function AddProductScreen({ navigation, route }) {
         stock: parsedStock,
         minStock: parsedMinStock,
         price: parsedPrice,
+        imageUrl: finalImageUrl || undefined,
       };
 
       if (isEditing) {
         await updateProduct(editingProduct.id, payload);
+        if (previousImageUrl && previousImageUrl !== finalImageUrl) {
+          removeProductPhoto(previousImageUrl, activeUserId);
+        }
         showToast({
           message: `Updated ${trimmedName}`,
           tone: 'success',
@@ -151,7 +191,10 @@ export default function AddProductScreen({ navigation, route }) {
       navigation.goBack();
     } catch (err) {
       console.error('Failed saving product:', err);
-      Alert.alert('Save failed', 'Could not save product. Please try again.');
+      Alert.alert(
+        'Save failed',
+        err?.message || 'Could not save product. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -192,6 +235,81 @@ export default function AddProductScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <Text style={styles.sectionLabel}>PHOTO</Text>
+        <View style={styles.card}>
+          <View style={styles.photoRow}>
+            <View style={styles.photoPreview}>
+              {imageUrl ? (
+                <Image
+                  source={{ uri: imageUrl }}
+                  style={StyleSheet.absoluteFill}
+                  resizeMode="cover"
+                  accessibilityLabel="Selected product photo"
+                />
+              ) : (
+                <Ionicons
+                  name="image-outline"
+                  size={24}
+                  color={theme.colors.textTertiary}
+                />
+              )}
+            </View>
+            <View style={styles.photoActions}>
+              <Text style={styles.photoHint}>
+                Shown in Catalog, Detail Sheet, and PDF brochures.
+              </Text>
+              <View style={styles.photoBtnRow}>
+                <TouchableOpacity
+                  style={styles.photoBtn}
+                  activeOpacity={0.75}
+                  onPress={() => handlePickPhoto('camera')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take product photo"
+                >
+                  <Ionicons
+                    name="camera-outline"
+                    size={15}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.photoBtnText}>Camera</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.photoBtn}
+                  activeOpacity={0.75}
+                  onPress={() => handlePickPhoto('library')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Choose product photo from gallery"
+                >
+                  <Ionicons
+                    name="images-outline"
+                    size={15}
+                    color={theme.colors.text}
+                  />
+                  <Text style={styles.photoBtnText}>Gallery</Text>
+                </TouchableOpacity>
+                {imageUrl ? (
+                  <TouchableOpacity
+                    style={[styles.photoBtn, styles.photoRemoveBtn]}
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      Haptics.selectionAsync().catch(() => {});
+                      setImageUrl('');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Remove product photo"
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={14}
+                      color={theme.colors.danger}
+                    />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </View>
+
         <Text style={styles.sectionLabel}>DETAILS</Text>
         <View style={styles.card}>
           <View style={styles.field}>
@@ -565,5 +683,59 @@ const createStyles = (theme) =>
       color: theme.colors.danger,
       fontSize: 14,
       fontWeight: '600',
+    },
+    photoRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 14,
+    },
+    photoPreview: {
+      width: 72,
+      height: 72,
+      borderRadius: theme.borderRadius.m,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    photoActions: {
+      flex: 1,
+      gap: 10,
+    },
+    photoHint: {
+      color: theme.colors.textTertiary,
+      fontSize: 11.5,
+      lineHeight: 16,
+    },
+    photoBtnRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flexWrap: 'wrap',
+    },
+    photoBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: theme.borderRadius.s,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    photoBtnText: {
+      color: theme.colors.text,
+      fontSize: 12,
+      fontWeight: '600',
+    },
+    photoRemoveBtn: {
+      borderColor: theme.colors.dangerBorder,
+      backgroundColor: theme.colors.dangerMuted,
+      paddingHorizontal: 9,
     },
   });
