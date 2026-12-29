@@ -30,8 +30,18 @@ describe('StockAdjustModal UI', () => {
     // 3 + 25 = 28
     expect(screen.getByText('28')).toBeTruthy();
 
+    await fireEvent.press(screen.getByText('Restock'));
+    await fireEvent.changeText(
+      screen.getByPlaceholderText(/Optional note/),
+      'Supplier batch #42'
+    );
+
     await fireEvent.press(screen.getByText('Update Stock'));
-    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 28);
+    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 28, {
+      movementType: 'manual_add',
+      reason: 'Restock',
+      note: 'Supplier batch #42',
+    });
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -52,7 +62,11 @@ describe('StockAdjustModal UI', () => {
     expect(screen.getByText('0')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Update Stock'));
-    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 0);
+    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 0, {
+      movementType: 'manual_remove',
+      reason: '',
+      note: '',
+    });
   });
 
   test('switches to Set mode, pre-fills current stock, and updates exact amount', async () => {
@@ -72,6 +86,10 @@ describe('StockAdjustModal UI', () => {
     expect(screen.getByText('42')).toBeTruthy();
 
     await fireEvent.press(screen.getByText('Update Stock'));
-    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 42);
+    expect(onConfirm).toHaveBeenCalledWith(SAMPLE_PRODUCT_LOW.id, 42, {
+      movementType: 'manual_set',
+      reason: '',
+      note: '',
+    });
   });
 });

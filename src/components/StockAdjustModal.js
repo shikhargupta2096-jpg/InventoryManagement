@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { getStockStatus } from '../utils/constants';
+import { MOVEMENT_REASONS } from '../utils/stockMovements';
 import SlidingSegmentedControl from './SlidingSegmentedControl';
 
 const MODE_SEGMENTS = [
@@ -30,6 +31,8 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
 
   const [mode, setMode] = useState('add');
   const [value, setValue] = useState('');
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
   const currentStock = Number(product?.stock) || 0;
@@ -38,6 +41,8 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
     if (product) {
       setMode('add');
       setValue('');
+      setReason('');
+      setNote('');
       setSaving(false);
     }
   }, [product]);
@@ -71,7 +76,17 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
     if (!product || !hasChange) return;
     setSaving(true);
     try {
-      await onConfirm?.(product.id, computedStock);
+      const movementType =
+        mode === 'add'
+          ? 'manual_add'
+          : mode === 'remove'
+          ? 'manual_remove'
+          : 'manual_set';
+      await onConfirm?.(product.id, computedStock, {
+        movementType,
+        reason: reason.trim(),
+        note: note.trim(),
+      });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => {}
       );
@@ -183,6 +198,46 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
               })}
             </View>
           ) : null}
+
+          {/* Optional Reason Chips & Note */}
+          <Text style={styles.reasonLabel}>REASON (OPTIONAL)</Text>
+          <View style={styles.reasonRow}>
+            {MOVEMENT_REASONS.map((chip) => {
+              const active = reason === chip;
+              return (
+                <TouchableOpacity
+                  key={chip}
+                  style={[
+                    styles.reasonChip,
+                    active && styles.reasonChipActive,
+                  ]}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setReason((prev) => (prev === chip ? '' : chip));
+                  }}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.reasonChipText,
+                      active && styles.reasonChipTextActive,
+                    ]}
+                  >
+                    {chip}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TextInput
+            style={styles.noteInput}
+            value={note}
+            onChangeText={setNote}
+            placeholder="Optional note (e.g. supplier, box #, showroom wall)"
+            placeholderTextColor={theme.colors.textTertiary}
+            returnKeyType="done"
+            onSubmitEditing={handleApply}
+          />
 
           {/* Live preview */}
           <View style={styles.previewRow}>
@@ -343,6 +398,52 @@ const createStyles = (theme) =>
     },
     presetTextActive: {
       color: theme.colors.primary,
+    },
+    reasonLabel: {
+      color: theme.colors.textTertiary,
+      fontSize: 10,
+      fontFamily: theme.fonts.semibold,
+      letterSpacing: 0.9,
+      marginBottom: 6,
+    },
+    reasonRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+      marginBottom: 8,
+    },
+    reasonChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: theme.borderRadius.pill,
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    reasonChipActive: {
+      backgroundColor: theme.colors.primaryMuted,
+      borderColor: theme.colors.primaryBorder,
+    },
+    reasonChipText: {
+      color: theme.colors.textSecondary,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.medium,
+    },
+    reasonChipTextActive: {
+      color: theme.colors.primary,
+      fontFamily: theme.fonts.semibold,
+    },
+    noteInput: {
+      backgroundColor: theme.colors.surfaceElevated,
+      borderRadius: theme.borderRadius.m,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      color: theme.colors.text,
+      fontSize: 12.5,
+      fontFamily: theme.fonts.regular,
+      marginBottom: 14,
     },
     previewRow: {
       flexDirection: 'row',

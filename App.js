@@ -21,6 +21,7 @@ import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { SettingsProvider } from './src/context/SettingsContext';
 import { InventoryProvider, useInventory } from './src/context/InventoryContext';
+import { SalesProvider } from './src/context/SalesContext';
 import { ToastProvider } from './src/context/ToastContext';
 import FloatingTabBar from './src/components/FloatingTabBar';
 import FloatingAddMenu from './src/components/FloatingAddMenu';
@@ -31,6 +32,9 @@ import AddProductScreen from './src/screens/AddProductScreen';
 import CategoryManagerScreen from './src/screens/CategoryManagerScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import ShareCatalogScreen from './src/screens/ShareCatalogScreen';
+import RecordSaleScreen from './src/screens/RecordSaleScreen';
+import SalesHistoryScreen from './src/screens/SalesHistoryScreen';
+import StockHistoryScreen from './src/screens/StockHistoryScreen';
 import LoginScreen from './src/screens/LoginScreen';
 
 const Stack = createNativeStackNavigator();
@@ -70,6 +74,7 @@ function MainTabs({ navigation }) {
       <FloatingAddMenu
         closeRef={closeMenuRef}
         onOpenChange={setAddMenuOpen}
+        onRecordSale={() => navigation.navigate('RecordSale')}
         onAddProduct={() => navigation.navigate('ProductForm')}
         onAddCategory={() => navigation.navigate('CategoryManager')}
       />
@@ -171,6 +176,30 @@ function AppShell() {
             title: 'Share Catalog PDF',
           }}
         />
+        <Stack.Screen
+          name="RecordSale"
+          component={RecordSaleScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Record Sale',
+          }}
+        />
+        <Stack.Screen
+          name="SalesHistory"
+          component={SalesHistoryScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Sales History',
+          }}
+        />
+        <Stack.Screen
+          name="StockHistory"
+          component={StockHistoryScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Stock History',
+          }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -194,9 +223,11 @@ export default function App() {
         <AuthProvider>
           <SettingsProvider>
             <InventoryProvider>
-              <ToastProvider>
-                <AppShell />
-              </ToastProvider>
+              <SalesProvider>
+                <ToastProvider>
+                  <AppShell />
+                </ToastProvider>
+              </SalesProvider>
             </InventoryProvider>
           </SettingsProvider>
         </AuthProvider>

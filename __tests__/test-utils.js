@@ -5,6 +5,7 @@ import { ThemeProvider } from '../src/context/ThemeContext';
 import { AuthProvider } from '../src/context/AuthContext';
 import { SettingsProvider } from '../src/context/SettingsContext';
 import { InventoryProvider } from '../src/context/InventoryContext';
+import { SalesProvider } from '../src/context/SalesContext';
 import { ToastProvider } from '../src/context/ToastContext';
 
 export function createMockNavigation(overrides = {}) {
@@ -24,7 +25,9 @@ export function AllProviders({ children }) {
         <AuthProvider>
           <SettingsProvider>
             <InventoryProvider>
-              <ToastProvider>{children}</ToastProvider>
+              <SalesProvider>
+                <ToastProvider>{children}</ToastProvider>
+              </SalesProvider>
             </InventoryProvider>
           </SettingsProvider>
         </AuthProvider>

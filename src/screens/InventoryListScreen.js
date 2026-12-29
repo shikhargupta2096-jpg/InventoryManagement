@@ -62,16 +62,20 @@ export default function InventoryListScreen({ navigation, route }) {
     }
   };
 
-  const handleSetStock = async (id, nextValue) => {
+  const handleSetStock = async (id, nextValue, meta) => {
     const item = products.find((p) => p.id === id);
     const prevStock = Number(item?.stock) || 0;
-    await setStock(id, nextValue);
+    await setStock(id, nextValue, meta);
     if (item) {
       showToast({
         message: `${item.sku}: ${prevStock} → ${nextValue} units`,
         tone: 'success',
         actionLabel: 'Undo',
-        onAction: () => setStock(id, prevStock),
+        onAction: () =>
+          setStock(id, prevStock, {
+            movementType: 'manual_set',
+            reason: 'Undo stock update',
+          }),
       });
     }
   };
@@ -369,6 +373,12 @@ export default function InventoryListScreen({ navigation, route }) {
         onClose={() => setDetailProduct(null)}
         onAdjustStock={(p) => setStockModalProduct(p)}
         onEdit={handleEdit}
+        onRecordSale={(p) =>
+          navigation.navigate('RecordSale', { initialProduct: p })
+        }
+        onViewStockHistory={(p) =>
+          navigation.navigate('StockHistory', { productId: p.id, product: p })
+        }
       />
 
       <StockAdjustModal

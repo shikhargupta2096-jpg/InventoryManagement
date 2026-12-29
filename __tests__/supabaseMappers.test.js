@@ -2,9 +2,11 @@ import {
   fromDbCategory,
   fromDbProduct,
   fromDbSettings,
+  fromDbStockMovement,
   toDbCategory,
   toDbProduct,
   toDbSettings,
+  toDbStockMovement,
 } from '../src/utils/supabaseMappers';
 
 describe('supabaseMappers', () => {
@@ -97,12 +99,17 @@ describe('supabaseMappers', () => {
         name: '',
         phone: '+91 8317036078',
         address: '',
+        gstin: '',
       },
       themeMode: 'light',
     });
 
     const patch = toDbSettings(
-      { quoteMarkup: 999, defaultMinStock: -4, businessProfile: { name: 'LUMINA' } },
+      {
+        quoteMarkup: 999,
+        defaultMinStock: -4,
+        businessProfile: { name: 'LUMINA', gstin: '09abcde1234f1z5' },
+      },
       'u1'
     );
     expect(patch).toEqual({
@@ -110,6 +117,51 @@ describe('supabaseMappers', () => {
       quote_markup: 500,
       default_min_stock: 0,
       business_name: 'LUMINA',
+      business_gstin: '09ABCDE1234F1Z5',
+    });
+  });
+
+  test('maps stock movements cleanly between snake_case DB rows and app objects', () => {
+    const dbRow = {
+      id: 'm1',
+      product_id: 'p1',
+      movement_type: 'sale',
+      delta: -2,
+      prev_stock: 5,
+      next_stock: 3,
+      reason: 'Sale LUM-2026-0001',
+      note: 'Walk-in Customer',
+      sale_id: 's1',
+      reference_label: 'LUM-2026-0001',
+      created_at: '2026-12-29T10:00:00.000Z',
+    };
+    const appObj = fromDbStockMovement(dbRow);
+    expect(appObj).toEqual({
+      id: 'm1',
+      productId: 'p1',
+      movementType: 'sale',
+      delta: -2,
+      prevStock: 5,
+      nextStock: 3,
+      reason: 'Sale LUM-2026-0001',
+      note: 'Walk-in Customer',
+      saleId: 's1',
+      referenceLabel: 'LUM-2026-0001',
+      createdAt: '2026-12-29T10:00:00.000Z',
+    });
+
+    expect(toDbStockMovement(appObj, 'u1')).toEqual({
+      user_id: 'u1',
+      product_id: 'p1',
+      movement_type: 'sale',
+      delta: -2,
+      prev_stock: 5,
+      next_stock: 3,
+      reason: 'Sale LUM-2026-0001',
+      note: 'Walk-in Customer',
+      sale_id: 's1',
+      reference_label: 'LUM-2026-0001',
+      created_at: '2026-12-29T10:00:00.000Z',
     });
   });
 });

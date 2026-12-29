@@ -17,11 +17,34 @@ import {
 import {
   fromDbCategory,
   fromDbProduct,
+  fromDbStockMovement,
   toDbCategory,
   toDbProduct,
+  toDbStockMovement,
 } from '../utils/supabaseMappers';
+import { QUICK_ADJUST_WINDOW_MS } from '../utils/stockMovements';
 
 const InventoryContext = createContext(null);
+
+function buildDemoOpeningMovements(list) {
+  const now = new Date().toISOString();
+  return (list || []).map((p) => {
+    const qty = Math.max(0, Math.round(Number(p.stock) || 0));
+    return {
+      id: `opening-${p.id}`,
+      productId: p.id,
+      movementType: 'opening',
+      delta: qty,
+      prevStock: 0,
+      nextStock: qty,
+      reason: 'Opening balance',
+      note: 'Starting stock before history tracking',
+      saleId: null,
+      referenceLabel: '',
+      createdAt: now,
+    };
+  });
+}
 
 export function InventoryProvider({ children }) {
   const { user, demoMode } = useAuth();
@@ -29,11 +52,30 @@ export function InventoryProvider({ children }) {
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+  const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(false);
   const [syncError, setSyncError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const activeCloudUserRef = useRef(null);
+  const quickAdjustTrackRef = useRef(new Map());
+  const movementSeqRef = useRef(0);
+
+  const nextLocalMovementId = useCallback(() => {
+    movementSeqRef.current += 1;
+    return `local-mov-${Date.now()}-${movementSeqRef.current}`;
+  }, []);
+
+  const fetchCloudMovements = useCallback(async (activeUserId) => {
+    const { data, error } = await supabase
+      .from('stock_movements')
+      .select('*')
+      .eq('user_id', activeUserId)
+      .order('created_at', { ascending: false })
+      .limit(500);
+    if (error) throw error;
+    return (data || []).map(fromDbStockMovement).filter(Boolean);
+  }, []);
 
   const fetchCloudData = useCallback(
     async (activeUserId) => {
@@ -76,6 +118,9 @@ export function InventoryProvider({ children }) {
       const timer = setTimeout(() => {
         setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
         setCategories((prev) => (prev.length > 0 ? prev : DEFAULT_CATEGORIES));
+        setMovements((prev) =>
+          prev.length > 0 ? prev : buildDemoOpeningMovements(MOCK_PRODUCTS)
+        );
         setIsLive(false);
         setSyncError(null);
         setLoading(false);
@@ -93,6 +138,8 @@ export function InventoryProvider({ children }) {
     if (switchedUser) {
       setProducts([]);
       setCategories(DEFAULT_CATEGORIES);
+      setMovements([]);
+      quickAdjustTrackRef.current.clear();
     }
     setLoading(true);
     setSyncError(null);
@@ -106,6 +153,14 @@ export function InventoryProvider({ children }) {
           setIsLive(true);
           setSyncError(null);
           setLoading(false);
+          // Fetch stock movements separately so a pending migration never blocks inventory
+          fetchCloudMovements(activeUserId)
+            .then((rows) => {
+              if (mounted) setMovements(rows);
+            })
+            .catch((movErr) => {
+              console.warn('Stock movements fetch skipped:', movErr?.message);
+            });
         })
         .catch((err) => {
           if (!mounted) return;
@@ -169,6 +224,22 @@ export function InventoryProvider({ children }) {
               .catch(() => {});
           }
         )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'stock_movements',
+            filter: `user_id=eq.${activeUserId}`,
+          },
+          () => {
+            fetchCloudMovements(activeUserId)
+              .then((rows) => {
+                if (mounted) setMovements(rows);
+              })
+              .catch(() => {});
+          }
+        )
         .subscribe();
     } catch (err) {
       console.warn('Supabase realtime setup skipped:', err?.message);
@@ -183,7 +254,110 @@ export function InventoryProvider({ children }) {
         } catch {}
       }
     };
-  }, [useCloud, user?.id, reloadKey, fetchCloudData]);
+  }, [useCloud, user?.id, reloadKey, fetchCloudData, fetchCloudMovements]);
+
+  const recordMovement = useCallback(
+    (entry) => {
+      const createdAt = entry.createdAt || new Date().toISOString();
+      const tempId = entry.id || nextLocalMovementId();
+      const normalized = {
+        id: tempId,
+        productId: entry.productId,
+        movementType: entry.movementType || 'edit_adjust',
+        delta: Math.round(Number(entry.delta) || 0),
+        prevStock: Math.max(0, Math.round(Number(entry.prevStock) || 0)),
+        nextStock: Math.max(0, Math.round(Number(entry.nextStock) || 0)),
+        reason: String(entry.reason || '').trim(),
+        note: String(entry.note || '').trim(),
+        saleId: entry.saleId || null,
+        referenceLabel: String(entry.referenceLabel || '').trim(),
+        createdAt,
+      };
+
+      setMovements((prev) => [normalized, ...prev]);
+
+      if (!useCloud || !isLive || !user?.id) {
+        return Promise.resolve(normalized);
+      }
+
+      return supabase
+        .from('stock_movements')
+        .insert(toDbStockMovement(normalized, user.id))
+        .select('*')
+        .single()
+        .then(({ data, error }) => {
+          if (error) {
+            console.warn('Could not sync stock movement:', error.message);
+            return normalized;
+          }
+          const mapped = fromDbStockMovement(data);
+          if (mapped) {
+            setMovements((prev) =>
+              prev.map((m) => (m.id === tempId ? mapped : m))
+            );
+            return mapped;
+          }
+          return normalized;
+        })
+        .catch((err) => {
+          console.warn('Could not sync stock movement:', err?.message);
+          return normalized;
+        });
+    },
+    [useCloud, isLive, user?.id, nextLocalMovementId]
+  );
+
+  const patchMovement = useCallback(
+    (targetId, patch, syncPromise) => {
+      setMovements((prev) =>
+        prev.map((m) => (m.id === targetId ? { ...m, ...patch } : m))
+      );
+
+      if (!useCloud || !isLive || !user?.id) return;
+
+      Promise.resolve(syncPromise)
+        .then((resolved) => {
+          const remoteId = resolved?.id || targetId;
+          if (!remoteId || String(remoteId).startsWith('local-mov-')) return;
+          return supabase
+            .from('stock_movements')
+            .update({
+              delta: patch.delta,
+              next_stock: patch.nextStock,
+              created_at: patch.createdAt,
+            })
+            .eq('id', remoteId)
+            .eq('user_id', user.id);
+        })
+        .catch((err) => {
+          console.warn('Could not update stock movement:', err?.message);
+        });
+    },
+    [useCloud, isLive, user?.id]
+  );
+
+  const removeMovement = useCallback(
+    (targetId, syncPromise) => {
+      setMovements((prev) => prev.filter((m) => m.id !== targetId));
+
+      if (!useCloud || !isLive || !user?.id) return;
+
+      Promise.resolve(syncPromise)
+        .then((resolved) => {
+          const remoteId = resolved?.id || targetId;
+          if (!remoteId || String(remoteId).startsWith('local-mov-')) return;
+          return supabase
+            .from('stock_movements')
+            .delete()
+            .eq('id', remoteId)
+            .eq('user_id', user.id);
+        })
+        .catch((err) => {
+          console.warn('Could not remove stock movement:', err?.message);
+        });
+    },
+    [useCloud, isLive, user?.id]
+  );
 
   const refresh = useCallback(() => {
     if (useCloud) {
@@ -222,19 +396,39 @@ export function InventoryProvider({ children }) {
         const mapped = fromDbProduct(inserted);
         if (mapped) {
           setProducts((prev) => [mapped, ...prev]);
+          if (mapped.stock > 0) {
+            recordMovement({
+              productId: mapped.id,
+              movementType: 'initial',
+              delta: mapped.stock,
+              prevStock: 0,
+              nextStock: mapped.stock,
+              reason: 'Initial stock',
+            });
+          }
         }
       } else {
-        setProducts((prev) => [
-          { id: `local-${Date.now()}`, ...payload },
-          ...prev,
-        ]);
+        const localId = `local-${Date.now()}`;
+        setProducts((prev) => [{ id: localId, ...payload }, ...prev]);
+        if (payload.stock > 0) {
+          recordMovement({
+            productId: localId,
+            movementType: 'initial',
+            delta: payload.stock,
+            prevStock: 0,
+            nextStock: payload.stock,
+            reason: 'Initial stock',
+          });
+        }
       }
     },
-    [useCloud, isLive, user?.id]
+    [useCloud, isLive, user?.id, recordMovement]
   );
 
   const updateProduct = useCallback(
     async (id, data) => {
+      const previous = products.find((item) => item.id === id);
+      const prevStock = Math.max(0, Math.round(Number(previous?.stock) || 0));
       const payload = {
         name: data.name.trim(),
         sku: data.sku.trim().toUpperCase(),
@@ -269,16 +463,30 @@ export function InventoryProvider({ children }) {
           prev.map((item) => (item.id === id ? { ...item, ...payload } : item))
         );
       }
+
+      const nextStock = Math.max(0, Math.round(Number(payload.stock) || 0));
+      if (previous && nextStock !== prevStock) {
+        quickAdjustTrackRef.current.delete(id);
+        recordMovement({
+          productId: id,
+          movementType: 'edit_adjust',
+          delta: nextStock - prevStock,
+          prevStock,
+          nextStock,
+          reason: 'Edited stock',
+        });
+      }
     },
-    [useCloud, isLive, user?.id]
+    [products, useCloud, isLive, user?.id, recordMovement]
   );
 
   const adjustStock = useCallback(
     async (id, delta) => {
       const target = products.find((p) => p.id === id);
       if (!target) return;
-      const nextStock = Math.max(0, (Number(target.stock) || 0) + delta);
-      if (nextStock === target.stock) return;
+      const prevStock = Math.max(0, Math.round(Number(target.stock) || 0));
+      const nextStock = Math.max(0, prevStock + delta);
+      if (nextStock === prevStock) return;
 
       const updatedAt = new Date().toISOString();
       setProducts((prev) =>
@@ -286,6 +494,54 @@ export function InventoryProvider({ children }) {
           item.id === id ? { ...item, stock: nextStock, updatedAt } : item
         )
       );
+
+      // Coalesce consecutive ±1 taps on the same product within 15 seconds
+      const nowMs = Date.now();
+      const tracked = quickAdjustTrackRef.current.get(id);
+      const canMerge =
+        tracked && nowMs - tracked.lastTs <= QUICK_ADJUST_WINDOW_MS;
+
+      if (canMerge) {
+        const netDelta = nextStock - tracked.startStock;
+        if (netDelta === 0) {
+          quickAdjustTrackRef.current.delete(id);
+          removeMovement(tracked.movementId, tracked.syncPromise);
+        } else {
+          tracked.lastTs = nowMs;
+          tracked.lastStock = nextStock;
+          patchMovement(
+            tracked.movementId,
+            { delta: netDelta, nextStock, createdAt: updatedAt },
+            tracked.syncPromise
+          );
+        }
+      } else {
+        const tempId = nextLocalMovementId();
+        const tracker = {
+          movementId: tempId,
+          startStock: prevStock,
+          lastStock: nextStock,
+          lastTs: nowMs,
+          syncPromise: null,
+        };
+        quickAdjustTrackRef.current.set(id, tracker);
+        const created = recordMovement({
+          id: tempId,
+          productId: id,
+          movementType: 'quick_adjust',
+          delta: nextStock - prevStock,
+          prevStock,
+          nextStock,
+          reason: 'Quick adjust',
+          createdAt: updatedAt,
+        });
+        tracker.syncPromise = created;
+        created.then((row) => {
+          if (row?.id && tracker.movementId === tempId) {
+            tracker.movementId = row.id;
+          }
+        });
+      }
 
       if (useCloud && isLive && user?.id) {
         const { error } = await supabase
@@ -301,13 +557,23 @@ export function InventoryProvider({ children }) {
         }
       }
     },
-    [products, useCloud, isLive, user?.id]
+    [
+      products,
+      useCloud,
+      isLive,
+      user?.id,
+      recordMovement,
+      patchMovement,
+      removeMovement,
+      nextLocalMovementId,
+    ]
   );
 
   const setStock = useCallback(
-    async (id, nextValue) => {
+    async (id, nextValue, meta = {}) => {
       const safeStock = Math.max(0, Math.round(Number(nextValue) || 0));
       const previous = products.find((p) => p.id === id);
+      const prevStock = Math.max(0, Math.round(Number(previous?.stock) || 0));
       const updatedAt = new Date().toISOString();
 
       setProducts((prev) =>
@@ -332,8 +598,26 @@ export function InventoryProvider({ children }) {
           throw error;
         }
       }
+
+      quickAdjustTrackRef.current.delete(id);
+      if (!meta?.skipMovement && previous && safeStock !== prevStock) {
+        const delta = safeStock - prevStock;
+        recordMovement({
+          productId: id,
+          movementType:
+            meta.movementType || (delta > 0 ? 'manual_add' : 'manual_remove'),
+          delta,
+          prevStock,
+          nextStock: safeStock,
+          reason: meta.reason || '',
+          note: meta.note || '',
+          saleId: meta.saleId || null,
+          referenceLabel: meta.referenceLabel || '',
+          createdAt: updatedAt,
+        });
+      }
     },
-    [products, useCloud, isLive, user?.id]
+    [products, useCloud, isLive, user?.id, recordMovement]
   );
 
   const deleteProduct = useCallback(
@@ -347,7 +631,9 @@ export function InventoryProvider({ children }) {
           .eq('user_id', user.id);
         if (error) throw error;
       }
+      quickAdjustTrackRef.current.delete(id);
       setProducts((prev) => prev.filter((item) => item.id !== id));
+      setMovements((prev) => prev.filter((m) => m.productId !== id));
       return target;
     },
     [useCloud, isLive, user?.id, products]
@@ -366,15 +652,35 @@ export function InventoryProvider({ children }) {
         const mapped = fromDbProduct(inserted);
         if (mapped) {
           setProducts((prev) => [mapped, ...prev]);
+          if (mapped.stock > 0) {
+            recordMovement({
+              productId: mapped.id,
+              movementType: 'initial',
+              delta: mapped.stock,
+              prevStock: 0,
+              nextStock: mapped.stock,
+              reason: 'Restored fixture',
+            });
+          }
         }
       } else {
         setProducts((prev) => {
           if (prev.some((p) => p.id === product.id)) return prev;
           return [product, ...prev];
         });
+        if (Number(product.stock) > 0) {
+          recordMovement({
+            productId: product.id,
+            movementType: 'initial',
+            delta: Number(product.stock),
+            prevStock: 0,
+            nextStock: Number(product.stock),
+            reason: 'Restored fixture',
+          });
+        }
       }
     },
-    [useCloud, isLive, user?.id]
+    [useCloud, isLive, user?.id, recordMovement]
   );
 
   const addCategory = useCallback(
@@ -504,9 +810,22 @@ export function InventoryProvider({ children }) {
   );
 
   const resetDemoData = useCallback(() => {
+    quickAdjustTrackRef.current.clear();
     setProducts(MOCK_PRODUCTS);
     setCategories(DEFAULT_CATEGORIES);
+    setMovements(buildDemoOpeningMovements(MOCK_PRODUCTS));
   }, []);
+
+  const getProductMovements = useCallback(
+    (productId) =>
+      movements
+        .filter((m) => m.productId === productId)
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        ),
+    [movements]
+  );
 
   const stats = useMemo(() => {
     let totalItems = 0;
@@ -563,6 +882,7 @@ export function InventoryProvider({ children }) {
     () => ({
       products,
       categories,
+      movements,
       loading,
       isLive,
       syncError,
@@ -572,6 +892,7 @@ export function InventoryProvider({ children }) {
       updateProduct,
       adjustStock,
       setStock,
+      getProductMovements,
       deleteProduct,
       restoreProduct,
       addCategory,
@@ -583,6 +904,7 @@ export function InventoryProvider({ children }) {
     [
       products,
       categories,
+      movements,
       loading,
       isLive,
       syncError,
@@ -592,6 +914,7 @@ export function InventoryProvider({ children }) {
       updateProduct,
       adjustStock,
       setStock,
+      getProductMovements,
       deleteProduct,
       restoreProduct,
       addCategory,

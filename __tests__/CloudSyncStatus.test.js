@@ -68,6 +68,19 @@ jest.mock('../src/context/InventoryContext', () => ({
   }),
 }));
 
+jest.mock('../src/context/SalesContext', () => ({
+  SalesProvider: ({ children }) => children,
+  useSales: () => ({
+    sales: [],
+    loading: false,
+    monthlySummary: { revenue: 0, profit: 0, pendingAmount: 0, count: 0 },
+    refreshSales: jest.fn(),
+    recordSale: jest.fn(),
+    updatePaymentStatus: jest.fn(),
+    voidSale: jest.fn(),
+  }),
+}));
+
 function Wrapper({ children }) {
   return (
     <SafeAreaProvider>

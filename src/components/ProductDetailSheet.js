@@ -38,6 +38,8 @@ export default function ProductDetailSheet({
   onClose,
   onAdjustStock,
   onEdit,
+  onRecordSale,
+  onViewStockHistory,
 }) {
   const { theme } = useTheme();
   const { formatMoney, applyQuoteMarkup } = useSettings();
@@ -419,6 +421,35 @@ export default function ProductDetailSheet({
         </View>
       </View>
 
+      {/* Optional Stock History Row */}
+      {onViewStockHistory ? (
+        <TouchableOpacity
+          style={styles.historyLinkRow}
+          activeOpacity={0.75}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            const target = liveProduct;
+            dismiss(() => onViewStockHistory?.(target));
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="View stock history"
+        >
+          <View style={styles.historyLinkLeft}>
+            <Ionicons
+              name="time-outline"
+              size={15}
+              color={theme.colors.textSecondary}
+            />
+            <Text style={styles.historyLinkText}>Stock history</Text>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={15}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+      ) : null}
+
       {/* Typographic Spec List */}
       {hasSpecs ? (
         <View style={styles.specSection}>
@@ -519,6 +550,25 @@ export default function ProductDetailSheet({
 
       {/* Secondary Actions */}
       <View style={styles.secondaryRow}>
+        {onRecordSale ? (
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            activeOpacity={0.76}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              const target = liveProduct;
+              dismiss(() => onRecordSale?.(target));
+            }}
+          >
+            <Ionicons
+              name="receipt-outline"
+              size={15}
+              color={theme.colors.text}
+            />
+            <Text style={styles.secondaryText}>Sell</Text>
+          </TouchableOpacity>
+        ) : null}
+
         <TouchableOpacity
           style={styles.secondaryBtn}
           activeOpacity={0.76}
@@ -760,6 +810,28 @@ const createStyles = (theme) =>
       color: theme.colors.textTertiary,
       fontSize: 11,
       fontFamily: theme.fonts.medium,
+    },
+    historyLinkRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 11,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      marginBottom: 12,
+    },
+    historyLinkLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+    },
+    historyLinkText: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
     },
     specSection: {
       borderTopWidth: 1,
