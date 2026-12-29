@@ -138,23 +138,6 @@ jest.mock('expo-web-browser', () => ({
   openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })),
 }));
 
-// Keep Firebase safely unconfigured so tests run deterministically in Demo Mode
-jest.mock('firebase/app', () => ({
-  initializeApp: jest.fn(() => ({})),
-  getApps: jest.fn(() => []),
-}));
-
-jest.mock('firebase/firestore', () => ({
-  getFirestore: jest.fn(() => null),
-  collection: jest.fn(),
-  onSnapshot: jest.fn(() => jest.fn()),
-  addDoc: jest.fn(() => Promise.resolve()),
-  updateDoc: jest.fn(() => Promise.resolve()),
-  deleteDoc: jest.fn(() => Promise.resolve()),
-  doc: jest.fn(),
-  increment: jest.fn((n) => n),
-}));
-
 // Quiet expected AsyncStorage / Animated act warnings during tests
 beforeEach(() => {
   mockStorage.clear();
