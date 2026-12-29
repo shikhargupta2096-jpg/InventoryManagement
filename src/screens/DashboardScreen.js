@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { getCategoryIcon } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
+import { useSales } from '../context/SalesContext';
 import { useToast } from '../context/ToastContext';
 import ProductCard from '../components/ProductCard';
 import SkeletonList from '../components/SkeletonList';
@@ -45,6 +46,7 @@ export default function DashboardScreen({ navigation }) {
     adjustStock,
     setStock,
   } = useInventory();
+  const { monthlySummary } = useSales();
   const { showToast } = useToast();
   const [stockModalProduct, setStockModalProduct] = useState(null);
   const [detailProduct, setDetailProduct] = useState(null);
@@ -89,16 +91,20 @@ export default function DashboardScreen({ navigation }) {
     }
   };
 
-  const handleSetStock = async (id, nextValue) => {
+  const handleSetStock = async (id, nextValue, meta) => {
     const item = products.find((p) => p.id === id);
     const prevStock = Number(item?.stock) || 0;
-    await setStock(id, nextValue);
+    await setStock(id, nextValue, meta);
     if (item) {
       showToast({
         message: `${item.sku}: ${prevStock} → ${nextValue} units`,
         tone: 'success',
         actionLabel: 'Undo',
-        onAction: () => setStock(id, prevStock),
+        onAction: () =>
+          setStock(id, prevStock, {
+            movementType: 'manual_set',
+            reason: 'Undo stock update',
+          }),
       });
     }
   };
@@ -403,6 +409,40 @@ export default function DashboardScreen({ navigation }) {
               </TouchableOpacity>
             </View>
 
+            {/* Monthly Sales & Profit Card */}
+            <TouchableOpacity
+              style={styles.salesBannerCard}
+              activeOpacity={0.78}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                navigation.navigate('SalesHistory');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open sales history"
+            >
+              <View style={styles.salesBannerLeft}>
+                <Text style={styles.salesEyebrow}>THIS MONTH&apos;S SALES</Text>
+                <Text style={[styles.salesValue, theme.tabular]}>
+                  {formatMoney(monthlySummary.revenue)}
+                </Text>
+                <Text style={[styles.salesSub, theme.tabular]}>
+                  Profit {formatMoney(monthlySummary.profit)} ·{' '}
+                  {monthlySummary.count}{' '}
+                  {monthlySummary.count === 1 ? 'bill' : 'bills'}
+                  {monthlySummary.pendingAmount > 0
+                    ? ` · ${formatMoney(monthlySummary.pendingAmount)} due`
+                    : ''}
+                </Text>
+              </View>
+              <View style={styles.salesArrow}>
+                <Ionicons
+                  name="chevron-forward"
+                  size={17}
+                  color={theme.colors.textTertiary}
+                />
+              </View>
+            </TouchableOpacity>
+
             {/* Needs Attention Section */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
@@ -521,6 +561,12 @@ export default function DashboardScreen({ navigation }) {
         onClose={() => setDetailProduct(null)}
         onAdjustStock={(p) => setStockModalProduct(p)}
         onEdit={handleEditProduct}
+        onRecordSale={(p) =>
+          navigation.navigate('RecordSale', { initialProduct: p })
+        }
+        onViewStockHistory={(p) =>
+          navigation.navigate('StockHistory', { productId: p.id, product: p })
+        }
       />
 
       <StockAdjustModal
@@ -682,7 +728,50 @@ const createStyles = (theme) =>
     kpiRow: {
       flexDirection: 'row',
       gap: 12,
+      marginBottom: 12,
+    },
+    salesBannerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 14,
       marginBottom: theme.spacing.xl,
+    },
+    salesBannerLeft: {
+      flex: 1,
+    },
+    salesEyebrow: {
+      color: theme.colors.textTertiary,
+      fontSize: 10.5,
+      fontFamily: theme.fonts.semibold,
+      letterSpacing: 0.9,
+      marginBottom: 3,
+    },
+    salesValue: {
+      color: theme.colors.text,
+      fontSize: 22,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: -0.5,
+    },
+    salesSub: {
+      color: theme.colors.textSecondary,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.medium,
+      marginTop: 2,
+    },
+    salesArrow: {
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      backgroundColor: theme.colors.surfaceElevated,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginLeft: 12,
     },
     kpiCard: {
       flex: 1,

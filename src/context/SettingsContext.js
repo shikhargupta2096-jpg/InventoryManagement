@@ -105,6 +105,10 @@ export function SettingsProvider({ children }) {
                   typeof parsed.address === 'string'
                     ? parsed.address
                     : DEFAULT_BUSINESS_PROFILE.address,
+                gstin:
+                  typeof parsed.gstin === 'string'
+                    ? parsed.gstin
+                    : DEFAULT_BUSINESS_PROFILE.gstin,
               });
             }
           } catch (err) {
@@ -212,6 +216,8 @@ export function SettingsProvider({ children }) {
           phone: typeof patch?.phone === 'string' ? patch.phone : prev.phone,
           address:
             typeof patch?.address === 'string' ? patch.address : prev.address,
+          gstin:
+            typeof patch?.gstin === 'string' ? patch.gstin : prev.gstin,
         };
         AsyncStorage.setItem(
           STORAGE_KEY_BUSINESS_PROFILE,

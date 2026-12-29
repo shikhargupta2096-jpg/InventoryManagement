@@ -9,6 +9,7 @@ export const DEFAULT_BUSINESS_PROFILE = {
   name: 'LUMINA The Designer Light Store',
   phone: '+91 8317036078',
   address: 'Ram Nagar Colony Lakhimpur Kheri',
+  gstin: '',
 };
 
 export const CURRENCIES = [

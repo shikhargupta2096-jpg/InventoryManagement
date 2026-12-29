@@ -121,6 +121,7 @@ describe('SettingsScreen UI', () => {
         name: 'LUMINA Studio',
         phone: '+91 8317036078',
         address: 'Ram Nagar Colony Lakhimpur Kheri',
+        gstin: '',
       })
     );
 

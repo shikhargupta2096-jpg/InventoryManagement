@@ -335,6 +335,35 @@ export default function SettingsScreen({ navigation }) {
         <TouchableOpacity
           style={styles.row}
           activeOpacity={0.7}
+          onPress={() => navigation.navigate('SalesHistory')}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="receipt-outline"
+                size={17}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Sales History</Text>
+              <Text style={styles.rowSubtitle}>
+                Bills, profit summary, GST invoices &amp; voids
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
           onPress={() => navigation.navigate('ShareCatalog')}
         >
           <View style={styles.rowLeft}>
@@ -455,6 +484,19 @@ export default function SettingsScreen({ navigation }) {
             placeholder="Optional — shown on PDF header"
             placeholderTextColor={theme.colors.textTertiary}
             accessibilityLabel="Business address"
+          />
+        </View>
+        <View style={styles.divider} />
+        <View style={styles.inputField}>
+          <Text style={styles.fieldLabel}>Store GSTIN</Text>
+          <TextInput
+            style={[styles.textInput, theme.tabular]}
+            value={businessProfile.gstin || ''}
+            onChangeText={(text) => setBusinessProfile({ gstin: text })}
+            placeholder="Optional — printed on GST tax invoices"
+            placeholderTextColor={theme.colors.textTertiary}
+            autoCapitalize="characters"
+            accessibilityLabel="Business GSTIN"
           />
         </View>
       </View>
