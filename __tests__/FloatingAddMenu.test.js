@@ -8,6 +8,7 @@ describe('FloatingAddMenu UI', () => {
   test('opens menu options, triggers callbacks, and handles hardware back', async () => {
     const onAddProduct = jest.fn();
     const onAddCategory = jest.fn();
+    const onRecordPurchase = jest.fn();
     const onOpenChange = jest.fn();
     const closeRef = { current: null };
 
@@ -17,6 +18,7 @@ describe('FloatingAddMenu UI', () => {
         <FloatingAddMenu
           onAddProduct={onAddProduct}
           onAddCategory={onAddCategory}
+          onRecordPurchase={onRecordPurchase}
           onOpenChange={onOpenChange}
           closeRef={closeRef}
         />,
@@ -33,6 +35,7 @@ describe('FloatingAddMenu UI', () => {
       expect(onOpenChange).toHaveBeenCalledWith(true);
       expect(screen.getByText('Add Product')).toBeTruthy();
       expect(screen.getByText('Add Category')).toBeTruthy();
+      expect(screen.getByText('Record Purchase')).toBeTruthy();
 
       await fireEvent.press(screen.getByText('Add Product'));
       await act(async () => {
@@ -51,6 +54,16 @@ describe('FloatingAddMenu UI', () => {
         jest.advanceTimersByTime(250);
       });
       expect(onAddCategory).toHaveBeenCalledTimes(1);
+
+      // Re-open and choose Record Purchase
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Add product or category' })
+      );
+      await fireEvent.press(screen.getByText('Record Purchase'));
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+      expect(onRecordPurchase).toHaveBeenCalledTimes(1);
 
       // Re-open and verify hardware back handler dismisses
       const backSpy = jest.spyOn(BackHandler, 'addEventListener');

@@ -72,6 +72,7 @@ export default function RecordSaleScreen({ navigation, route }) {
   const [discountInput, setDiscountInput] = useState('');
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstRate, setGstRate] = useState(18);
+  const [gstInclusive, setGstInclusive] = useState(true);
   const [isInterstate, setIsInterstate] = useState(false);
   const [paymentMode, setPaymentMode] = useState('UPI');
   const [paymentStatus, setPaymentStatus] = useState('Paid');
@@ -120,9 +121,10 @@ export default function RecordSaleScreen({ navigation, route }) {
         discountValue: parseFloat(discountInput) || 0,
         gstEnabled,
         gstRate,
+        gstInclusive,
         isInterstate,
       }),
-    [cart, discountType, discountInput, gstEnabled, gstRate, isInterstate]
+    [cart, discountType, discountInput, gstEnabled, gstRate, gstInclusive, isInterstate]
   );
 
   const backorderItems = useMemo(() => {
@@ -199,6 +201,7 @@ export default function RecordSaleScreen({ navigation, route }) {
         discountValue: parseFloat(discountInput) || 0,
         gstEnabled,
         gstRate,
+        gstInclusive,
         isInterstate,
         customerName,
         customerPhone,
@@ -540,6 +543,30 @@ export default function RecordSaleScreen({ navigation, route }) {
                     );
                   })}
                 </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <View style={styles.rowMeta}>
+                  <Text style={styles.rowTitle}>Prices include GST</Text>
+                  <Text style={styles.rowSubtitle}>
+                    {gstInclusive
+                      ? 'Inclusive — GST back-calculated from entered price'
+                      : 'Exclusive — GST added on top of entered price'}
+                  </Text>
+                </View>
+                <Switch
+                  value={gstInclusive}
+                  onValueChange={(v) => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setGstInclusive(v);
+                  }}
+                  trackColor={{
+                    false: switchTrackOff,
+                    true: theme.colors.primary,
+                  }}
+                  thumbColor={gstInclusive ? switchThumbOn : '#FFFFFF'}
+                  accessibilityLabel="Toggle GST-inclusive prices"
+                />
               </View>
               <View style={styles.divider} />
               <View style={styles.row}>

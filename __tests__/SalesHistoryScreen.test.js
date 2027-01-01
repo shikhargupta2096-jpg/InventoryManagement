@@ -36,9 +36,10 @@ describe('SalesHistoryScreen UI', () => {
     );
 
     await fireEvent.press(screen.getByText('Save Only'));
+    const inv = `LUM-${new Date().getFullYear()}-0001`;
 
     // Sale row appears inside SalesHistoryScreen (anchored so it doesn't match the toast)
-    const saleRowMeta = /^LUM-2026-0001 · .*unit/;
+    const saleRowMeta = new RegExp(`^${inv} · .*unit`);
     expect(screen.getByText(saleRowMeta)).toBeTruthy();
     await fireEvent.press(screen.getByText(saleRowMeta));
 
@@ -47,7 +48,7 @@ describe('SalesHistoryScreen UI', () => {
 
     await fireEvent.press(screen.getByText('Void Sale'));
     expect(alertSpy).toHaveBeenCalledWith(
-      'Void LUM-2026-0001?',
+      `Void ${inv}?`,
       expect.any(String),
       expect.any(Array)
     );
@@ -77,6 +78,8 @@ describe('SalesHistoryScreen UI', () => {
 
     await fireEvent.press(screen.getByText('Show All Time'));
     expect(screen.getByText('ALL TIME')).toBeTruthy();
-    expect(screen.getByText(/^LUM-2026-0001 · .*unit/)).toBeTruthy();
+    expect(
+      screen.getByText(new RegExp(`^LUM-${new Date().getFullYear()}-0001 · .*unit`))
+    ).toBeTruthy();
   });
 });

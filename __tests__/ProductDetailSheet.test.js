@@ -130,4 +130,18 @@ describe('ProductDetailSheet UI & Share Quote', () => {
     expect(onAdjustStock).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
+
+  test('shows internal previousPrice in detail sheet without leaking to Share Quote', async () => {
+    const withPrev = { ...SAMPLE_PRODUCT_LOW, previousPrice: 10000 };
+    await renderWithProviders(
+      <ProductDetailSheet product={withPrev} onClose={jest.fn()} />
+    );
+
+    expect(screen.getByText('Prev ₹10,000')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('Share Quote'));
+    expect(shareSpy).toHaveBeenCalledTimes(1);
+    const msg = shareSpy.mock.calls[0][0].message;
+    expect(msg).not.toMatch(/prev|10,000|10000|breakdown|fifo|batch/i);
+  });
 });

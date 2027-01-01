@@ -22,12 +22,20 @@ import {
   toDbSale,
   toDbSaleItem,
 } from '../utils/supabaseMappers';
+import { consumeFifoBatches } from '../utils/stockBatches';
 
 const SalesContext = createContext(null);
 
 export function SalesProvider({ children }) {
   const { user, demoMode } = useAuth();
-  const { products, isLive, setStock } = useInventory();
+  const {
+    products,
+    isLive,
+    setStock,
+    getProductBatches,
+    consumeStockFifo,
+    restoreStockBatches,
+  } = useInventory();
   const useCloud =
     isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
 
@@ -147,6 +155,7 @@ export function SalesProvider({ children }) {
       discountValue = 0,
       gstEnabled = false,
       gstRate = 18,
+      gstInclusive = true,
       isInterstate = false,
       customerName = '',
       customerPhone = '',
@@ -166,15 +175,22 @@ export function SalesProvider({ children }) {
         discountValue,
         gstEnabled,
         gstRate,
+        gstInclusive,
         isInterstate,
       });
 
-      // Compute exact stock deduction per line (caps at available stock for backorders)
+      // Compute exact stock deduction & FIFO batch cost per line (caps deduction at stock for backorders)
       const runningStock = new Map();
+      const workingBatches = new Map();
       products.forEach((p) => {
         runningStock.set(p.id, Math.max(0, Number(p.stock) || 0));
+        workingBatches.set(
+          p.id,
+          getProductBatches(p.id).map((b) => ({ ...b }))
+        );
       });
 
+      let exactTotalCost = 0;
       const itemsWithDeduction = totals.items.map((item) => {
         const available = item.productId
           ? runningStock.get(item.productId) ?? 0
@@ -182,11 +198,48 @@ export function SalesProvider({ children }) {
         const deductedQty = item.productId
           ? Math.min(item.qty, available)
           : 0;
+        const fallbackUnitCost = Math.max(0, round2(item.costPrice));
+        let fifoAllocations = [];
+        let lineTotalCost = round2(item.qty * fallbackUnitCost);
+
         if (item.productId) {
           runningStock.set(item.productId, Math.max(0, available - deductedQty));
+          const availBatches = workingBatches.get(item.productId) || [];
+          const hasActiveBatches = availBatches.some(
+            (b) => (Number(b.remainingQty) || 0) > 0
+          );
+          if (deductedQty > 0 && hasActiveBatches) {
+            const fifo = consumeFifoBatches(availBatches, deductedQty);
+            fifoAllocations = fifo.allocations;
+            const updateMap = new Map(
+              fifo.updates.map((u) => [u.id, u.remainingQty])
+            );
+            workingBatches.set(
+              item.productId,
+              availBatches.map((b) =>
+                updateMap.has(b.id)
+                  ? { ...b, remainingQty: updateMap.get(b.id) }
+                  : b
+              )
+            );
+            const uncoveredQty = Math.max(0, item.qty - fifo.totalDeducted);
+            lineTotalCost = round2(fifo.totalCost + uncoveredQty * fallbackUnitCost);
+          }
         }
-        return { ...item, deductedQty };
+
+        exactTotalCost = round2(exactTotalCost + lineTotalCost);
+        const blendedCostPrice =
+          item.qty > 0 ? round2(lineTotalCost / item.qty) : fallbackUnitCost;
+
+        return {
+          ...item,
+          costPrice: blendedCostPrice,
+          deductedQty,
+          batchAllocations: fifoAllocations,
+        };
       });
+
+      const exactProfit = round2(totals.taxableAmount - exactTotalCost);
 
       const invoiceNumber = getNextInvoiceNumber();
       const soldAt = new Date().toISOString();
@@ -208,13 +261,14 @@ export function SalesProvider({ children }) {
         taxableAmount: totals.taxableAmount,
         gstEnabled: totals.gstEnabled,
         gstRate: totals.gstRate,
+        gstInclusive: totals.gstInclusive,
         isInterstate: totals.isInterstate,
         cgstAmount: totals.cgstAmount,
         sgstAmount: totals.sgstAmount,
         igstAmount: totals.igstAmount,
         grandTotal: totals.grandTotal,
-        totalCost: totals.totalCost,
-        profit: totals.profit,
+        totalCost: exactTotalCost,
+        profit: exactProfit,
         status: 'completed',
         voidedAt: null,
       };
@@ -286,12 +340,14 @@ export function SalesProvider({ children }) {
               : savedSale.customerName
               ? `Customer: ${savedSale.customerName}`
               : 'Walk-in Customer';
+          consumeStockFifo(productId, deducted);
           return setStock(productId, runningStock.get(productId), {
             movementType: 'sale',
             reason: `Sale ${savedSale.invoiceNumber}`,
             note: shortNote,
             saleId: saleRefId,
             referenceLabel: savedSale.invoiceNumber,
+            skipBatch: true,
           });
         })
       );
@@ -299,7 +355,16 @@ export function SalesProvider({ children }) {
       setSales((prev) => [savedSale, ...prev]);
       return savedSale;
     },
-    [products, getNextInvoiceNumber, useCloud, isLive, user?.id, setStock]
+    [
+      products,
+      getNextInvoiceNumber,
+      useCloud,
+      isLive,
+      user?.id,
+      setStock,
+      getProductBatches,
+      consumeStockFifo,
+    ]
   );
 
   const updatePaymentStatus = useCallback(
@@ -340,14 +405,27 @@ export function SalesProvider({ children }) {
         if (error) throw error;
       }
 
-      // Accumulate exact deductedQty per product so repeated lines restore accurately
+      // Accumulate exact deductedQty & FIFO batch allocations per product so repeated lines restore accurately
       const restoreMap = new Map();
+      const allocMap = new Map();
       (target.items || []).forEach((it) => {
         if (it.productId && it.deductedQty > 0) {
           restoreMap.set(
             it.productId,
             (restoreMap.get(it.productId) || 0) + it.deductedQty
           );
+          if (!allocMap.has(it.productId)) {
+            allocMap.set(it.productId, []);
+          }
+          if (Array.isArray(it.batchAllocations) && it.batchAllocations.length > 0) {
+            allocMap.get(it.productId).push(...it.batchAllocations);
+          } else {
+            allocMap.get(it.productId).push({
+              batchId: null,
+              qty: it.deductedQty,
+              unitCost: Number(it.costPrice) || 0,
+            });
+          }
         }
       });
 
@@ -356,6 +434,7 @@ export function SalesProvider({ children }) {
         [...restoreMap.entries()].map(([productId, restoreQty]) => {
           const current = products.find((p) => p.id === productId);
           if (!current) return Promise.resolve();
+          restoreStockBatches(productId, allocMap.get(productId) || []);
           return setStock(
             productId,
             (Number(current.stock) || 0) + restoreQty,
@@ -365,6 +444,7 @@ export function SalesProvider({ children }) {
               note: 'Restored deducted stock',
               saleId: saleRefId,
               referenceLabel: target.invoiceNumber,
+              skipBatch: true,
             }
           );
         })
@@ -377,7 +457,15 @@ export function SalesProvider({ children }) {
       );
       return target;
     },
-    [sales, products, useCloud, isLive, user?.id, setStock]
+    [
+      sales,
+      products,
+      useCloud,
+      isLive,
+      user?.id,
+      setStock,
+      restoreStockBatches,
+    ]
   );
 
   const monthlySummary = useMemo(() => {

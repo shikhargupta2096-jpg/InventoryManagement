@@ -42,6 +42,10 @@ export function fromDbProduct(row) {
     stock: Math.max(0, Number(row.stock) || 0),
     minStock: Math.max(0, Number(row.min_stock) || 0),
     price: Math.max(0, Number(row.price) || 0),
+    previousPrice:
+      row.previous_price !== null && row.previous_price !== undefined
+        ? Math.max(0, Number(row.previous_price) || 0)
+        : null,
     imageUrl: row.image_url || undefined,
     createdAt: row.created_at || undefined,
     updatedAt: row.updated_at || undefined,
@@ -61,6 +65,12 @@ export function toDbProduct(data, userId) {
     price: Math.max(0, Number(data?.price) || 0),
     image_url: data?.imageUrl || null,
   };
+  if (data && Object.prototype.hasOwnProperty.call(data, 'previousPrice')) {
+    row.previous_price =
+      data.previousPrice === null || data.previousPrice === undefined
+        ? null
+        : Math.max(0, Number(data.previousPrice) || 0);
+  }
   if (userId) row.user_id = userId;
   return row;
 }
@@ -162,6 +172,9 @@ export function fromDbSaleItem(row) {
     costPrice: Math.max(0, Number(row.cost_price) || 0),
     soldPrice: Math.max(0, Number(row.sold_price) || 0),
     lineTotal: Math.max(0, Number(row.line_total) || 0),
+    batchAllocations: Array.isArray(row.batch_allocations)
+      ? row.batch_allocations
+      : [],
   };
 }
 
@@ -178,6 +191,9 @@ export function toDbSaleItem(item, saleId, userId) {
     cost_price: Math.max(0, Number(item.costPrice) || 0),
     sold_price: Math.max(0, Number(item.soldPrice) || 0),
     line_total: Math.max(0, Number(item.lineTotal) || 0),
+    batch_allocations: Array.isArray(item.batchAllocations)
+      ? item.batchAllocations
+      : [],
   };
   if (userId) row.user_id = userId;
   return row;
@@ -203,6 +219,7 @@ export function fromDbSale(row, items = []) {
     taxableAmount: Math.max(0, Number(row.taxable_amount) || 0),
     gstEnabled: Boolean(row.gst_enabled),
     gstRate: Math.max(0, Number(row.gst_rate) || 0),
+    gstInclusive: Boolean(row.gst_inclusive),
     isInterstate: Boolean(row.is_interstate),
     cgstAmount: Math.max(0, Number(row.cgst_amount) || 0),
     sgstAmount: Math.max(0, Number(row.sgst_amount) || 0),
@@ -234,6 +251,7 @@ export function toDbSale(sale, userId) {
     taxable_amount: Math.max(0, Number(sale.taxableAmount) || 0),
     gst_enabled: Boolean(sale.gstEnabled),
     gst_rate: Math.max(0, Number(sale.gstRate) || 0),
+    gst_inclusive: Boolean(sale.gstInclusive),
     is_interstate: Boolean(sale.isInterstate),
     cgst_amount: Math.max(0, Number(sale.cgstAmount) || 0),
     sgst_amount: Math.max(0, Number(sale.sgstAmount) || 0),
@@ -260,6 +278,7 @@ export function fromDbStockMovement(row) {
     reason: row.reason || '',
     note: row.note || '',
     saleId: row.sale_id || null,
+    purchaseId: row.purchase_id || null,
     referenceLabel: row.reference_label || '',
     createdAt: row.created_at || new Date().toISOString(),
   };
@@ -275,9 +294,152 @@ export function toDbStockMovement(movement, userId) {
     reason: String(movement.reason || '').trim(),
     note: String(movement.note || '').trim(),
     sale_id: movement.saleId || null,
+    purchase_id: movement.purchaseId || null,
     reference_label: String(movement.referenceLabel || '').trim(),
   };
   if (movement.createdAt) row.created_at = movement.createdAt;
+  if (userId) row.user_id = userId;
+  return row;
+}
+
+export function fromDbPurchaseItem(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    purchaseId: row.purchase_id,
+    productId: row.product_id || null,
+    productName: row.product_name || '',
+    sku: String(row.sku || '').toUpperCase(),
+    category: row.category || '',
+    qty: Math.max(1, Math.round(Number(row.qty) || 1)),
+    unitCost: Math.max(0, Number(row.unit_cost) || 0),
+    prevProductPrice:
+      row.prev_product_price !== null && row.prev_product_price !== undefined
+        ? Math.max(0, Number(row.prev_product_price) || 0)
+        : null,
+    priceUpdated: Boolean(row.price_updated),
+    lineTotal: Math.max(0, Number(row.line_total) || 0),
+  };
+}
+
+export function toDbPurchaseItem(item, purchaseId, userId) {
+  const row = {
+    purchase_id: purchaseId,
+    product_id: item.productId || null,
+    product_name: String(item.productName || '').trim(),
+    sku: String(item.sku || '').trim().toUpperCase(),
+    category: String(item.category || '').trim(),
+    qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+    unit_cost: Math.max(0, Number(item.unitCost) || 0),
+    prev_product_price:
+      item.prevProductPrice === null || item.prevProductPrice === undefined
+        ? null
+        : Math.max(0, Number(item.prevProductPrice) || 0),
+    price_updated: Boolean(item.priceUpdated),
+    line_total: Math.max(0, Number(item.lineTotal) || 0),
+  };
+  if (userId) row.user_id = userId;
+  return row;
+}
+
+export function fromDbPurchase(row, items = []) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    purchaseNumber: row.purchase_number || '',
+    supplierBillNumber: row.supplier_bill_number || '',
+    purchasedAt: row.purchased_at || row.created_at || new Date().toISOString(),
+    supplierName: row.supplier_name || '',
+    supplierPhone: row.supplier_phone || '',
+    supplierGstin: row.supplier_gstin || '',
+    note: row.note || '',
+    paymentMode: row.payment_mode || 'Bank',
+    paymentStatus: row.payment_status || 'Paid',
+    subtotal: Math.max(0, Number(row.subtotal) || 0),
+    discountType: row.discount_type === 'percent' ? 'percent' : 'flat',
+    discountValue: Math.max(0, Number(row.discount_value) || 0),
+    discountAmount: Math.max(0, Number(row.discount_amount) || 0),
+    taxableAmount: Math.max(0, Number(row.taxable_amount) || 0),
+    gstEnabled: Boolean(row.gst_enabled),
+    gstRate: Math.max(0, Number(row.gst_rate) || 0),
+    gstInclusive: Boolean(row.gst_inclusive),
+    isInterstate: Boolean(row.is_interstate),
+    cgstAmount: Math.max(0, Number(row.cgst_amount) || 0),
+    sgstAmount: Math.max(0, Number(row.sgst_amount) || 0),
+    igstAmount: Math.max(0, Number(row.igst_amount) || 0),
+    grandTotal: Math.max(0, Number(row.grand_total) || 0),
+    status: row.status === 'voided' ? 'voided' : 'completed',
+    voidedAt: row.voided_at || null,
+    items,
+  };
+}
+
+export function toDbPurchase(purchase, userId) {
+  const row = {
+    purchase_number: String(purchase.purchaseNumber || '').trim(),
+    supplier_bill_number: String(purchase.supplierBillNumber || '').trim(),
+    purchased_at: purchase.purchasedAt || new Date().toISOString(),
+    supplier_name: String(purchase.supplierName || '').trim(),
+    supplier_phone: String(purchase.supplierPhone || '').trim(),
+    supplier_gstin: String(purchase.supplierGstin || '').trim().toUpperCase(),
+    note: String(purchase.note || '').trim(),
+    payment_mode: purchase.paymentMode || 'Bank',
+    payment_status: purchase.paymentStatus || 'Paid',
+    subtotal: Math.max(0, Number(purchase.subtotal) || 0),
+    discount_type: purchase.discountType === 'percent' ? 'percent' : 'flat',
+    discount_value: Math.max(0, Number(purchase.discountValue) || 0),
+    discount_amount: Math.max(0, Number(purchase.discountAmount) || 0),
+    taxable_amount: Math.max(0, Number(purchase.taxableAmount) || 0),
+    gst_enabled: Boolean(purchase.gstEnabled),
+    gst_rate: Math.max(0, Number(purchase.gstRate) || 0),
+    gst_inclusive: Boolean(purchase.gstInclusive),
+    is_interstate: Boolean(purchase.isInterstate),
+    cgst_amount: Math.max(0, Number(purchase.cgstAmount) || 0),
+    sgst_amount: Math.max(0, Number(purchase.sgstAmount) || 0),
+    igst_amount: Math.max(0, Number(purchase.igstAmount) || 0),
+    grand_total: Math.max(0, Number(purchase.grandTotal) || 0),
+    status: purchase.status === 'voided' ? 'voided' : 'completed',
+    voided_at: purchase.voidedAt || null,
+  };
+  if (userId) row.user_id = userId;
+  return row;
+}
+
+export function fromDbStockBatch(row) {
+  if (!row) return null;
+  const initialQty = Math.max(1, Math.round(Number(row.initial_qty) || 1));
+  const remainingQty = Math.max(
+    0,
+    Math.min(initialQty, Math.round(Number(row.remaining_qty) || 0))
+  );
+  return {
+    id: row.id,
+    productId: row.product_id,
+    purchaseId: row.purchase_id || null,
+    unitCost: Math.max(0, Number(row.unit_cost) || 0),
+    initialQty,
+    remainingQty,
+    source: row.source || 'opening',
+    receivedAt: row.received_at || row.created_at || new Date().toISOString(),
+    createdAt: row.created_at || new Date().toISOString(),
+  };
+}
+
+export function toDbStockBatch(batch, userId) {
+  const initialQty = Math.max(1, Math.round(Number(batch.initialQty) || 1));
+  const remainingQty = Math.max(
+    0,
+    Math.min(initialQty, Math.round(Number(batch.remainingQty) || 0))
+  );
+  const row = {
+    product_id: batch.productId,
+    purchase_id: batch.purchaseId || null,
+    unit_cost: Math.max(0, Number(batch.unitCost) || 0),
+    initial_qty: initialQty,
+    remaining_qty: remainingQty,
+    source: batch.source || 'opening',
+    received_at: batch.receivedAt || new Date().toISOString(),
+  };
   if (userId) row.user_id = userId;
   return row;
 }

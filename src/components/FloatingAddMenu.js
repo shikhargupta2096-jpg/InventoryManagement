@@ -31,6 +31,7 @@ export default function FloatingAddMenu({
   onAddProduct,
   onAddCategory,
   onRecordSale,
+  onRecordPurchase,
   onOpenChange,
   closeRef,
 }) {
@@ -49,6 +50,7 @@ export default function FloatingAddMenu({
   const item1Anim = useRef(new Animated.Value(0)).current;
   const item2Anim = useRef(new Animated.Value(0)).current;
   const item3Anim = useRef(new Animated.Value(0)).current;
+  const item4Anim = useRef(new Animated.Value(0)).current;
 
   const openMenu = useCallback(() => {
     isOpenRef.current = true;
@@ -61,6 +63,7 @@ export default function FloatingAddMenu({
     item1Anim.stopAnimation();
     item2Anim.stopAnimation();
     item3Anim.stopAnimation();
+    item4Anim.stopAnimation();
 
     Animated.parallel([
       Animated.timing(backdropAnim, {
@@ -76,13 +79,22 @@ export default function FloatingAddMenu({
         mass: 0.72,
         useNativeDriver: true,
       }),
-      Animated.stagger(28, [
+      Animated.stagger(24, [
         Animated.spring(item1Anim, { toValue: 1, ...SPRING_OPEN }),
         Animated.spring(item2Anim, { toValue: 1, ...SPRING_OPEN }),
         Animated.spring(item3Anim, { toValue: 1, ...SPRING_OPEN }),
+        Animated.spring(item4Anim, { toValue: 1, ...SPRING_OPEN }),
       ]),
     ]).start();
-  }, [backdropAnim, rotateAnim, item1Anim, item2Anim, item3Anim, onOpenChange]);
+  }, [
+    backdropAnim,
+    rotateAnim,
+    item1Anim,
+    item2Anim,
+    item3Anim,
+    item4Anim,
+    onOpenChange,
+  ]);
 
   const closeMenu = useCallback(
     (onDone) => {
@@ -98,6 +110,7 @@ export default function FloatingAddMenu({
       item1Anim.stopAnimation();
       item2Anim.stopAnimation();
       item3Anim.stopAnimation();
+      item4Anim.stopAnimation();
 
       const closeTiming = {
         easing: Easing.out(Easing.cubic),
@@ -115,9 +128,14 @@ export default function FloatingAddMenu({
           duration: 150,
           ...closeTiming,
         }),
+        Animated.timing(item4Anim, {
+          toValue: 0,
+          duration: 85,
+          ...closeTiming,
+        }),
         Animated.timing(item3Anim, {
           toValue: 0,
-          duration: 95,
+          duration: 100,
           ...closeTiming,
         }),
         Animated.timing(item2Anim, {
@@ -137,7 +155,15 @@ export default function FloatingAddMenu({
         onDone?.();
       });
     },
-    [backdropAnim, rotateAnim, item1Anim, item2Anim, item3Anim, onOpenChange]
+    [
+      backdropAnim,
+      rotateAnim,
+      item1Anim,
+      item2Anim,
+      item3Anim,
+      item4Anim,
+      onOpenChange,
+    ]
   );
 
   useEffect(() => {
@@ -218,6 +244,25 @@ export default function FloatingAddMenu({
             pointerEvents={isOpenRef.current ? 'box-none' : 'none'}
             style={styles.menuList}
           >
+            {onRecordPurchase ? (
+              <Animated.View style={itemStyle(item4Anim, 28)}>
+                <TouchableOpacity
+                  style={styles.menuRow}
+                  activeOpacity={0.82}
+                  onPress={() => handleSelect(onRecordPurchase)}
+                >
+                  <Text style={styles.menuLabel}>Record Purchase</Text>
+                  <View style={styles.menuIconCircle}>
+                    <Ionicons
+                      name="bag-add-outline"
+                      size={18}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                </TouchableOpacity>
+              </Animated.View>
+            ) : null}
+
             {onRecordSale ? (
               <Animated.View style={itemStyle(item3Anim, 24)}>
                 <TouchableOpacity
