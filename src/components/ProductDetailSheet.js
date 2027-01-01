@@ -29,6 +29,7 @@ import {
   getStockStatus,
   hexToRgba,
 } from '../utils/constants';
+import { groupActiveBatchesByPrice } from '../utils/stockBatches';
 
 const DISMISS_DISTANCE = 75;
 const DISMISS_VELOCITY = 0.45;
@@ -43,7 +44,8 @@ export default function ProductDetailSheet({
 }) {
   const { theme } = useTheme();
   const { formatMoney, applyQuoteMarkup } = useSettings();
-  const { products, categories } = useInventory();
+  const { products, categories, getProductBatches, getProductStockValue } =
+    useInventory();
   const { showToast } = useToast();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -242,7 +244,13 @@ export default function ProductDetailSheet({
   const stock = Number(liveProduct.stock) || 0;
   const minStock = Number(liveProduct.minStock) || 0;
   const price = Number(liveProduct.price) || 0;
-  const stockValue = stock * price;
+  const productBatches = getProductBatches
+    ? getProductBatches(liveProduct.id)
+    : [];
+  const priceTiers = groupActiveBatchesByPrice(productBatches);
+  const stockValue = getProductStockValue
+    ? getProductStockValue(liveProduct.id, liveProduct)
+    : stock * price;
   const quoteTotal = price * quoteQty;
   const isShort = quoteQty > stock;
 
@@ -397,6 +405,13 @@ export default function ProductDetailSheet({
           <Text style={[styles.metricValue, theme.tabular]} numberOfLines={1}>
             {formatMoney(price)}
           </Text>
+          {liveProduct.previousPrice !== null &&
+          liveProduct.previousPrice !== undefined &&
+          Number(liveProduct.previousPrice) !== price ? (
+            <Text style={[styles.prevPriceText, theme.tabular]} numberOfLines={1}>
+              Prev {formatMoney(liveProduct.previousPrice)}
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.metricTile}>
@@ -420,6 +435,30 @@ export default function ProductDetailSheet({
           </Text>
         </View>
       </View>
+
+      {/* Internal FIFO Stock Cost Breakdown (only when 2+ active price tiers exist) */}
+      {priceTiers.length >= 2 ? (
+        <View style={styles.batchCard}>
+          <Text style={styles.batchEyebrow}>STOCK COST BREAKDOWN (FIFO)</Text>
+          {priceTiers.map((tier, idx) => (
+            <View
+              key={`${tier.unitCost}-${idx}`}
+              style={[
+                styles.batchRow,
+                idx < priceTiers.length - 1 && styles.batchRowBorder,
+              ]}
+            >
+              <Text style={[styles.batchLabel, theme.tabular]}>
+                {tier.qty} {tier.qty === 1 ? 'unit' : 'units'} @{' '}
+                {formatMoney(tier.unitCost)}
+              </Text>
+              <Text style={[styles.batchValue, theme.tabular]}>
+                {formatMoney(tier.totalValue)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {/* Optional Stock History Row */}
       {onViewStockHistory ? (
@@ -810,6 +849,50 @@ const createStyles = (theme) =>
       color: theme.colors.textTertiary,
       fontSize: 11,
       fontFamily: theme.fonts.medium,
+    },
+    prevPriceText: {
+      color: theme.colors.textTertiary,
+      fontSize: 10.5,
+      fontFamily: theme.fonts.medium,
+      marginTop: 2,
+    },
+    batchCard: {
+      backgroundColor: theme.colors.surfaceElevated,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      marginBottom: 12,
+    },
+    batchEyebrow: {
+      color: theme.colors.textTertiary,
+      fontSize: 9.5,
+      fontFamily: theme.fonts.semibold,
+      letterSpacing: 0.9,
+      marginBottom: 5,
+    },
+    batchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingVertical: 3,
+    },
+    batchRowBorder: {
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.border,
+      paddingBottom: 5,
+      marginBottom: 2,
+    },
+    batchLabel: {
+      color: theme.colors.textSecondary,
+      fontSize: 12.5,
+      fontFamily: theme.fonts.medium,
+    },
+    batchValue: {
+      color: theme.colors.text,
+      fontSize: 12.5,
+      fontFamily: theme.fonts.semibold,
     },
     historyLinkRow: {
       flexDirection: 'row',

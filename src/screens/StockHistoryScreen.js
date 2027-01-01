@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useInventory } from '../context/InventoryContext';
 import { useSales } from '../context/SalesContext';
+import { usePurchases } from '../context/PurchasesContext';
 import {
   formatMovementTime,
   getMovementMeta,
@@ -21,6 +22,7 @@ import {
 import SlidingSegmentedControl from '../components/SlidingSegmentedControl';
 import EmptyState from '../components/EmptyState';
 import SaleDetailModal from '../components/SaleDetailModal';
+import PurchaseDetailModal from '../components/PurchaseDetailModal';
 
 const FILTER_SEGMENTS = [
   { key: 'all', label: 'All' },
@@ -34,6 +36,7 @@ export default function StockHistoryScreen({ navigation, route }) {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { products, loading, refresh, getProductMovements } = useInventory();
   const { sales } = useSales();
+  const { purchases } = usePurchases();
 
   const productId = route?.params?.productId;
   const fallbackProduct = route?.params?.product || null;
@@ -45,6 +48,7 @@ export default function StockHistoryScreen({ navigation, route }) {
 
   const [filter, setFilter] = useState('all');
   const [selectedSale, setSelectedSale] = useState(null);
+  const [selectedPurchase, setSelectedPurchase] = useState(null);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -91,6 +95,23 @@ export default function StockHistoryScreen({ navigation, route }) {
           (movement.saleId && s.id === movement.saleId) ||
           (movement.referenceLabel &&
             s.invoiceNumber === movement.referenceLabel)
+      ) || null
+    );
+  };
+
+  const findLinkedPurchase = (movement) => {
+    if (
+      movement.movementType !== 'purchase' &&
+      movement.movementType !== 'purchase_void'
+    ) {
+      return null;
+    }
+    return (
+      purchases.find(
+        (p) =>
+          (movement.purchaseId && p.id === movement.purchaseId) ||
+          (movement.referenceLabel &&
+            p.purchaseNumber === movement.referenceLabel)
       ) || null
     );
   };
@@ -214,6 +235,7 @@ export default function StockHistoryScreen({ navigation, route }) {
           const meta = getMovementMeta(item);
           const tone = getToneColors(meta.resolvedTone);
           const linkedSale = findLinkedSale(item);
+          const linkedPurchase = findLinkedPurchase(item);
           const isOpening = item.movementType === 'opening';
           const deltaLabel = isOpening
             ? `${item.nextStock}`
@@ -252,6 +274,10 @@ export default function StockHistoryScreen({ navigation, route }) {
                   <Text style={styles.invoiceLink}>
                     View invoice {linkedSale.invoiceNumber} ›
                   </Text>
+                ) : linkedPurchase ? (
+                  <Text style={styles.invoiceLink}>
+                    View bill {linkedPurchase.purchaseNumber} ›
+                  </Text>
                 ) : null}
               </View>
 
@@ -266,7 +292,7 @@ export default function StockHistoryScreen({ navigation, route }) {
                 >
                   {deltaLabel}
                 </Text>
-                {linkedSale ? (
+                {linkedSale || linkedPurchase ? (
                   <Ionicons
                     name="chevron-forward"
                     size={13}
@@ -289,6 +315,23 @@ export default function StockHistoryScreen({ navigation, route }) {
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={`Open invoice ${linkedSale.invoiceNumber}`}
+              >
+                {rowContent}
+              </TouchableOpacity>
+            );
+          }
+
+          if (linkedPurchase) {
+            return (
+              <TouchableOpacity
+                style={styles.rowCard}
+                activeOpacity={0.74}
+                onPress={() => {
+                  Haptics.selectionAsync().catch(() => {});
+                  setSelectedPurchase(linkedPurchase);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Open purchase ${linkedPurchase.purchaseNumber}`}
               >
                 {rowContent}
               </TouchableOpacity>
@@ -319,6 +362,10 @@ export default function StockHistoryScreen({ navigation, route }) {
       <SaleDetailModal
         sale={selectedSale}
         onClose={() => setSelectedSale(null)}
+      />
+      <PurchaseDetailModal
+        purchase={selectedPurchase}
+        onClose={() => setSelectedPurchase(null)}
       />
     </View>
   );

@@ -54,6 +54,16 @@ export const MOVEMENT_META = {
     icon: 'refresh-circle-outline',
     tone: 'in',
   },
+  purchase: {
+    label: 'Purchase',
+    icon: 'bag-add-outline',
+    tone: 'in',
+  },
+  purchase_void: {
+    label: 'Voided purchase',
+    icon: 'bag-remove-outline',
+    tone: 'out',
+  },
 };
 
 export function getMovementMeta(movement) {
@@ -143,6 +153,30 @@ export function matchesSaleQuery(sale, rawQuery) {
 
   if (Array.isArray(sale.items)) {
     return sale.items.some(
+      (it) =>
+        String(it?.productName || '').toLowerCase().includes(q) ||
+        String(it?.sku || '').toLowerCase().includes(q)
+    );
+  }
+
+  return false;
+}
+
+export function matchesPurchaseQuery(purchase, rawQuery) {
+  const q = String(rawQuery || '').trim().toLowerCase();
+  if (!q) return true;
+  if (!purchase) return false;
+
+  if (String(purchase.purchaseNumber || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.supplierBillNumber || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.supplierName || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.supplierPhone || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.supplierGstin || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.note || '').toLowerCase().includes(q)) return true;
+  if (String(purchase.paymentMode || '').toLowerCase().includes(q)) return true;
+
+  if (Array.isArray(purchase.items)) {
+    return purchase.items.some(
       (it) =>
         String(it?.productName || '').toLowerCase().includes(q) ||
         String(it?.sku || '').toLowerCase().includes(q)

@@ -16,7 +16,9 @@ import { useSettings } from '../context/SettingsContext';
 import { getCategoryIcon } from '../utils/constants';
 import { useInventory } from '../context/InventoryContext';
 import { useSales } from '../context/SalesContext';
+import { usePurchases } from '../context/PurchasesContext';
 import { useToast } from '../context/ToastContext';
+import { buildQuarterlyGstReport, getFyQuarter } from '../utils/gstReport';
 import ProductCard from '../components/ProductCard';
 import SkeletonList from '../components/SkeletonList';
 import StockAdjustModal from '../components/StockAdjustModal';
@@ -46,8 +48,20 @@ export default function DashboardScreen({ navigation }) {
     adjustStock,
     setStock,
   } = useInventory();
-  const { monthlySummary } = useSales();
+  const { sales, monthlySummary } = useSales();
+  const { purchases } = usePurchases();
   const { showToast } = useToast();
+
+  const quarterReport = useMemo(
+    () =>
+      buildQuarterlyGstReport({
+        sales,
+        purchases,
+        quarter: getFyQuarter(new Date()),
+        includeNonGstSales: true,
+      }),
+    [sales, purchases]
+  );
   const [stockModalProduct, setStockModalProduct] = useState(null);
   const [detailProduct, setDetailProduct] = useState(null);
   const scrollY = useRef(new Animated.Value(0)).current;
@@ -443,6 +457,44 @@ export default function DashboardScreen({ navigation }) {
               </View>
             </TouchableOpacity>
 
+            {/* Compact Quarterly GST Shortcut */}
+            <TouchableOpacity
+              style={styles.gstBannerCard}
+              activeOpacity={0.78}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                navigation.navigate('GstReport');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Open quarterly GST report"
+            >
+              <View style={styles.gstBannerLeft}>
+                <View style={styles.gstIconWrap}>
+                  <Ionicons
+                    name="stats-chart-outline"
+                    size={16}
+                    color={theme.colors.text}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.gstTitle}>
+                    GST · {quarterReport.quarter.shortLabel}
+                  </Text>
+                  <Text style={[styles.gstSub, theme.tabular]}>
+                    {quarterReport.displayedUnitsSold} sold ·{' '}
+                    {quarterReport.totalUnitsPurchased} bought · Net{' '}
+                    {formatMoney(Math.abs(quarterReport.netGstPayable))}
+                    {quarterReport.netGstPayable < 0 ? ' ITC' : ''}
+                  </Text>
+                </View>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={15}
+                color={theme.colors.textTertiary}
+              />
+            </TouchableOpacity>
+
             {/* Needs Attention Section */}
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
@@ -740,7 +792,45 @@ const createStyles = (theme) =>
       borderColor: theme.colors.border,
       paddingHorizontal: theme.spacing.m,
       paddingVertical: 14,
+      marginBottom: 10,
+    },
+    gstBannerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      backgroundColor: theme.colors.surface,
+      borderRadius: theme.borderRadius.l,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: theme.spacing.m,
+      paddingVertical: 11,
       marginBottom: theme.spacing.xl,
+      gap: 10,
+    },
+    gstBannerLeft: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    gstIconWrap: {
+      width: 30,
+      height: 30,
+      borderRadius: 9,
+      backgroundColor: theme.colors.surfaceElevated,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    gstTitle: {
+      color: theme.colors.text,
+      fontSize: 13,
+      fontFamily: theme.fonts.semibold,
+    },
+    gstSub: {
+      color: theme.colors.textSecondary,
+      fontSize: 11.5,
+      fontFamily: theme.fonts.regular,
+      marginTop: 1,
     },
     salesBannerLeft: {
       flex: 1,

@@ -22,6 +22,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { SettingsProvider } from './src/context/SettingsContext';
 import { InventoryProvider, useInventory } from './src/context/InventoryContext';
 import { SalesProvider } from './src/context/SalesContext';
+import { PurchasesProvider } from './src/context/PurchasesContext';
 import { ToastProvider } from './src/context/ToastContext';
 import FloatingTabBar from './src/components/FloatingTabBar';
 import FloatingAddMenu from './src/components/FloatingAddMenu';
@@ -34,6 +35,9 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import ShareCatalogScreen from './src/screens/ShareCatalogScreen';
 import RecordSaleScreen from './src/screens/RecordSaleScreen';
 import SalesHistoryScreen from './src/screens/SalesHistoryScreen';
+import RecordPurchaseScreen from './src/screens/RecordPurchaseScreen';
+import PurchaseHistoryScreen from './src/screens/PurchaseHistoryScreen';
+import GstReportScreen from './src/screens/GstReportScreen';
 import StockHistoryScreen from './src/screens/StockHistoryScreen';
 import LoginScreen from './src/screens/LoginScreen';
 
@@ -74,6 +78,7 @@ function MainTabs({ navigation }) {
       <FloatingAddMenu
         closeRef={closeMenuRef}
         onOpenChange={setAddMenuOpen}
+        onRecordPurchase={() => navigation.navigate('RecordPurchase')}
         onRecordSale={() => navigation.navigate('RecordSale')}
         onAddProduct={() => navigation.navigate('ProductForm')}
         onAddCategory={() => navigation.navigate('CategoryManager')}
@@ -200,6 +205,30 @@ function AppShell() {
             title: 'Stock History',
           }}
         />
+        <Stack.Screen
+          name="RecordPurchase"
+          component={RecordPurchaseScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Record Purchase',
+          }}
+        />
+        <Stack.Screen
+          name="PurchaseHistory"
+          component={PurchaseHistoryScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Purchase History',
+          }}
+        />
+        <Stack.Screen
+          name="GstReport"
+          component={GstReportScreen}
+          options={{
+            presentation: 'modal',
+            title: 'Quarterly GST Report',
+          }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -224,9 +253,11 @@ export default function App() {
           <SettingsProvider>
             <InventoryProvider>
               <SalesProvider>
-                <ToastProvider>
-                  <AppShell />
-                </ToastProvider>
+                <PurchasesProvider>
+                  <ToastProvider>
+                    <AppShell />
+                  </ToastProvider>
+                </PurchasesProvider>
               </SalesProvider>
             </InventoryProvider>
           </SettingsProvider>

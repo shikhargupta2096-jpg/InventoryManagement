@@ -86,4 +86,36 @@ describe('salesMath helpers', () => {
     expect(res.grandTotal).toBe(0);
     expect(res.profit).toBe(-500);
   });
+
+  test('calculateSaleTotals back-calculates GST cleanly when gstInclusive is true', () => {
+    const res = calculateSaleTotals({
+      items: [{ productId: '1', qty: 1, costPrice: 800, soldPrice: 1400 }],
+      gstEnabled: true,
+      gstRate: 18,
+      gstInclusive: true,
+      isInterstate: false,
+    });
+    expect(res.grandTotal).toBe(1400);
+    expect(res.taxableAmount).toBe(1186.44);
+    expect(res.gstAmount).toBe(213.56);
+    expect(res.cgstAmount).toBe(106.78);
+    expect(res.sgstAmount).toBe(106.78);
+    expect(res.profit).toBe(386.44); // 1186.44 - 800
+  });
+
+  test('calculateSaleTotals applies discount before back-calculating inclusive GST', () => {
+    const res = calculateSaleTotals({
+      items: [{ productId: '1', qty: 1, costPrice: 700, soldPrice: 1400 }],
+      discountType: 'flat',
+      discountValue: 220, // customer pays 1180 total
+      gstEnabled: true,
+      gstRate: 18,
+      gstInclusive: true,
+      isInterstate: true,
+    });
+    expect(res.grandTotal).toBe(1180);
+    expect(res.taxableAmount).toBe(1000);
+    expect(res.igstAmount).toBe(180);
+    expect(res.profit).toBe(300);
+  });
 });

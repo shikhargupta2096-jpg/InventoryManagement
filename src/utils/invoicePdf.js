@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import { DEFAULT_CURRENCY, formatCurrency } from './constants';
 import { escapeHtml } from './catalogPdf';
+import { round2 } from './salesMath';
 
 function formatInvoiceDate(isoOrDate) {
   const dt = isoOrDate ? new Date(isoOrDate) : new Date();
@@ -56,10 +57,37 @@ export function buildInvoiceHtml({
   const items = Array.isArray(sale?.items) ? sale.items : [];
   const docTitle = sale?.gstEnabled ? 'TAX INVOICE' : 'CUSTOMER BILL';
   const isVoided = sale?.status === 'voided';
+  const isInclusiveGst = Boolean(sale?.gstEnabled && sale?.gstInclusive);
+  const gstFactor = isInclusiveGst
+    ? 1 + Math.max(0, Number(sale?.gstRate) || 0) / 100
+    : 1;
+  const rawDiscount = Number(sale?.discountAmount) || 0;
+  const displaySubtotal = isInclusiveGst
+    ? rawDiscount === 0
+      ? Number(sale?.taxableAmount) || 0
+      : round2((Number(sale?.subtotal) || 0) / gstFactor)
+    : Number(sale?.subtotal) || 0;
+  const displayDiscount = isInclusiveGst
+    ? round2(Math.max(0, displaySubtotal - (Number(sale?.taxableAmount) || 0)))
+    : rawDiscount;
 
+  let remDisplaySubtotal = displaySubtotal;
   const rowsHtml = items
-    .map(
-      (item, idx) => `
+    .map((item, idx) => {
+      const qty = Math.max(1, Number(item.qty) || 1);
+      const isLast = idx === items.length - 1;
+      const lineAmount = isInclusiveGst
+        ? isLast
+          ? round2(Math.max(0, remDisplaySubtotal))
+          : round2((Number(item.lineTotal) || 0) / gstFactor)
+        : Number(item.lineTotal) || 0;
+      if (isInclusiveGst) {
+        remDisplaySubtotal = round2(remDisplaySubtotal - lineAmount);
+      }
+      const unitRate = isInclusiveGst
+        ? round2(lineAmount / qty)
+        : Number(item.soldPrice) || 0;
+      return `
       <tr class="item-row">
         <td class="col-idx">${idx + 1}</td>
         <td class="col-item">
@@ -68,12 +96,12 @@ export function buildInvoiceHtml({
             ${escapeHtml(item.sku || '')}${item.specs ? ` &middot; ${escapeHtml(item.specs)}` : ''}
           </div>
         </td>
-        <td class="col-num">${escapeHtml(item.qty)}</td>
-        <td class="col-num">${money(item.soldPrice)}</td>
-        <td class="col-num col-total">${money(item.lineTotal)}</td>
+        <td class="col-num">${escapeHtml(qty)}</td>
+        <td class="col-num">${money(unitRate)}</td>
+        <td class="col-num col-total">${money(lineAmount)}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 
   const halfRate = Math.round(((Number(sale?.gstRate) || 0) / 2) * 100) / 100;
@@ -390,11 +418,11 @@ export function buildInvoiceHtml({
           <table class="total-line" cellspacing="0" cellpadding="0">
             <tr>
               <td>Subtotal</td>
-              <td class="val">${money(sale?.subtotal)}</td>
+              <td class="val">${money(displaySubtotal)}</td>
             </tr>
             ${
-              Number(sale?.discountAmount) > 0
-                ? `<tr><td>Discount${sale?.discountType === 'percent' ? ` (${escapeHtml(sale.discountValue)}%)` : ''}</td><td class="val">−${money(sale.discountAmount)}</td></tr>`
+              displayDiscount > 0
+                ? `<tr><td>Discount${sale?.discountType === 'percent' ? ` (${escapeHtml(sale.discountValue)}%)` : ''}</td><td class="val">−${money(displayDiscount)}</td></tr>`
                 : ''
             }
             ${

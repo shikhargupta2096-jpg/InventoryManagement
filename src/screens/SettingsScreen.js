@@ -364,6 +364,64 @@ export default function SettingsScreen({ navigation }) {
         <TouchableOpacity
           style={styles.row}
           activeOpacity={0.7}
+          onPress={() => navigation.navigate('PurchaseHistory')}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="bag-add-outline"
+                size={17}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Purchase History</Text>
+              <Text style={styles.rowSubtitle}>
+                Supplier bills, cost updates &amp; Input GST (ITC)
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
+          onPress={() => navigation.navigate('GstReport')}
+        >
+          <View style={styles.rowLeft}>
+            <View style={styles.iconTile}>
+              <Ionicons
+                name="stats-chart-outline"
+                size={17}
+                color={theme.colors.primary}
+              />
+            </View>
+            <View>
+              <Text style={styles.rowTitle}>Quarterly GST Report</Text>
+              <Text style={styles.rowSubtitle}>
+                FY quarters, Output vs ITC, PDF &amp; CA CSV exports
+              </Text>
+            </View>
+          </View>
+          <Ionicons
+            name="chevron-forward"
+            size={16}
+            color={theme.colors.textTertiary}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.divider} />
+
+        <TouchableOpacity
+          style={styles.row}
+          activeOpacity={0.7}
           onPress={() => navigation.navigate('ShareCatalog')}
         >
           <View style={styles.rowLeft}>

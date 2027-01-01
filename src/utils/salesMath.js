@@ -28,6 +28,8 @@ export function parseInvoiceSequence(invoiceNumber, year = new Date().getFullYea
 
 /**
  * Pure sale calculation matching LUMINA's exact billing & accounting rules:
+ * - When gstEnabled && gstInclusive, entered prices INCLUDE GST (e.g. ₹1,400 @ 18% -> ₹1,186.44 taxable + ₹213.56 GST = ₹1,400)
+ * - When gstEnabled && !gstInclusive, GST is added on top of taxableAmount
  * - profit excludes GST collected for the government (taxableAmount - totalCost)
  * - discount clamps cleanly within [0, subtotal]
  * - intra-state GST splits evenly into CGST + SGST (sgst absorbs odd paisa)
@@ -38,6 +40,7 @@ export function calculateSaleTotals({
   discountValue = 0,
   gstEnabled = false,
   gstRate = 18,
+  gstInclusive = false,
   isInterstate = false,
 }) {
   let subtotal = 0;
@@ -65,9 +68,28 @@ export function calculateSaleTotals({
       ? Math.min(subtotal, round2(subtotal * (Math.min(100, rawDiscount) / 100)))
       : Math.min(subtotal, round2(rawDiscount));
 
-  const taxableAmount = round2(Math.max(0, subtotal - discountAmount));
-  const safeGstRate = gstEnabled ? Math.max(0, Math.min(100, Number(gstRate) || 0)) : 0;
-  const gstAmount = gstEnabled ? round2(taxableAmount * (safeGstRate / 100)) : 0;
+  const netAfterDiscount = round2(Math.max(0, subtotal - discountAmount));
+  const safeGstRate = gstEnabled
+    ? Math.max(0, Math.min(100, Number(gstRate) || 0))
+    : 0;
+  const inclusive = Boolean(gstEnabled && gstInclusive);
+
+  let taxableAmount;
+  let gstAmount;
+  let grandTotal;
+
+  if (inclusive) {
+    grandTotal = netAfterDiscount;
+    taxableAmount =
+      safeGstRate > 0
+        ? round2(grandTotal / (1 + safeGstRate / 100))
+        : grandTotal;
+    gstAmount = round2(Math.max(0, grandTotal - taxableAmount));
+  } else {
+    taxableAmount = netAfterDiscount;
+    gstAmount = gstEnabled ? round2(taxableAmount * (safeGstRate / 100)) : 0;
+    grandTotal = round2(taxableAmount + gstAmount);
+  }
 
   const cgstAmount =
     gstEnabled && !isInterstate ? round2(gstAmount / 2) : 0;
@@ -75,7 +97,6 @@ export function calculateSaleTotals({
     gstEnabled && !isInterstate ? round2(gstAmount - cgstAmount) : 0;
   const igstAmount = gstEnabled && isInterstate ? gstAmount : 0;
 
-  const grandTotal = round2(taxableAmount + gstAmount);
   const profit = round2(taxableAmount - totalCost);
 
   return {
@@ -87,6 +108,7 @@ export function calculateSaleTotals({
     taxableAmount,
     gstEnabled: Boolean(gstEnabled),
     gstRate: safeGstRate,
+    gstInclusive: inclusive,
     isInterstate: Boolean(isInterstate),
     cgstAmount,
     sgstAmount,

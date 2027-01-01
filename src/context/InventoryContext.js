@@ -17,14 +17,41 @@ import {
 import {
   fromDbCategory,
   fromDbProduct,
+  fromDbStockBatch,
   fromDbStockMovement,
   toDbCategory,
   toDbProduct,
+  toDbStockBatch,
   toDbStockMovement,
 } from '../utils/supabaseMappers';
 import { QUICK_ADJUST_WINDOW_MS } from '../utils/stockMovements';
+import {
+  computeProductStockValue,
+  consumeFifoBatches,
+  sortBatchesFifo,
+} from '../utils/stockBatches';
 
 const InventoryContext = createContext(null);
+
+function buildDemoOpeningBatches(list) {
+  const now = new Date().toISOString();
+  return (list || [])
+    .filter((p) => (Number(p.stock) || 0) > 0)
+    .map((p) => {
+      const qty = Math.max(1, Math.round(Number(p.stock) || 0));
+      return {
+        id: `opening-batch-${p.id}`,
+        productId: p.id,
+        purchaseId: null,
+        unitCost: Math.max(0, Number(p.price) || 0),
+        initialQty: qty,
+        remainingQty: qty,
+        source: 'opening',
+        receivedAt: now,
+        createdAt: now,
+      };
+    });
+}
 
 function buildDemoOpeningMovements(list) {
   const now = new Date().toISOString();
@@ -53,6 +80,7 @@ export function InventoryProvider({ children }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
   const [movements, setMovements] = useState([]);
+  const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isLive, setIsLive] = useState(false);
   const [syncError, setSyncError] = useState(null);
@@ -60,10 +88,26 @@ export function InventoryProvider({ children }) {
   const activeCloudUserRef = useRef(null);
   const quickAdjustTrackRef = useRef(new Map());
   const movementSeqRef = useRef(0);
+  const batchSeqRef = useRef(0);
 
   const nextLocalMovementId = useCallback(() => {
     movementSeqRef.current += 1;
     return `local-mov-${Date.now()}-${movementSeqRef.current}`;
+  }, []);
+
+  const nextLocalBatchId = useCallback(() => {
+    batchSeqRef.current += 1;
+    return `local-batch-${Date.now()}-${batchSeqRef.current}`;
+  }, []);
+
+  const fetchCloudBatches = useCallback(async (activeUserId) => {
+    const { data, error } = await supabase
+      .from('stock_batches')
+      .select('*')
+      .eq('user_id', activeUserId)
+      .order('received_at', { ascending: true });
+    if (error) throw error;
+    return (data || []).map(fromDbStockBatch).filter(Boolean);
   }, []);
 
   const fetchCloudMovements = useCallback(async (activeUserId) => {
@@ -121,6 +165,9 @@ export function InventoryProvider({ children }) {
         setMovements((prev) =>
           prev.length > 0 ? prev : buildDemoOpeningMovements(MOCK_PRODUCTS)
         );
+        setBatches((prev) =>
+          prev.length > 0 ? prev : buildDemoOpeningBatches(MOCK_PRODUCTS)
+        );
         setIsLive(false);
         setSyncError(null);
         setLoading(false);
@@ -139,6 +186,7 @@ export function InventoryProvider({ children }) {
       setProducts([]);
       setCategories(DEFAULT_CATEGORIES);
       setMovements([]);
+      setBatches([]);
       quickAdjustTrackRef.current.clear();
     }
     setLoading(true);
@@ -160,6 +208,13 @@ export function InventoryProvider({ children }) {
             })
             .catch((movErr) => {
               console.warn('Stock movements fetch skipped:', movErr?.message);
+            });
+          fetchCloudBatches(activeUserId)
+            .then((rows) => {
+              if (mounted) setBatches(rows);
+            })
+            .catch((batchErr) => {
+              console.warn('Stock batches fetch skipped:', batchErr?.message);
             });
         })
         .catch((err) => {
@@ -240,6 +295,22 @@ export function InventoryProvider({ children }) {
               .catch(() => {});
           }
         )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'stock_batches',
+            filter: `user_id=eq.${activeUserId}`,
+          },
+          () => {
+            fetchCloudBatches(activeUserId)
+              .then((rows) => {
+                if (mounted) setBatches(rows);
+              })
+              .catch(() => {});
+          }
+        )
         .subscribe();
     } catch (err) {
       console.warn('Supabase realtime setup skipped:', err?.message);
@@ -254,7 +325,197 @@ export function InventoryProvider({ children }) {
         } catch {}
       }
     };
-  }, [useCloud, user?.id, reloadKey, fetchCloudData, fetchCloudMovements]);
+  }, [
+    useCloud,
+    user?.id,
+    reloadKey,
+    fetchCloudData,
+    fetchCloudMovements,
+    fetchCloudBatches,
+  ]);
+
+  const addStockBatch = useCallback(
+    ({
+      productId,
+      qty,
+      unitCost,
+      source = 'manual_add',
+      purchaseId = null,
+      receivedAt,
+    }) => {
+      const safeQty = Math.max(0, Math.round(Number(qty) || 0));
+      if (!productId || safeQty <= 0) return Promise.resolve(null);
+      const nowIso = receivedAt || new Date().toISOString();
+      const tempId = nextLocalBatchId();
+      const normalized = {
+        id: tempId,
+        productId,
+        purchaseId: purchaseId || null,
+        unitCost: Math.max(0, Number(unitCost) || 0),
+        initialQty: safeQty,
+        remainingQty: safeQty,
+        source,
+        receivedAt: nowIso,
+        createdAt: new Date().toISOString(),
+      };
+
+      setBatches((prev) => [...prev, normalized]);
+
+      if (!useCloud || !isLive || !user?.id) {
+        return Promise.resolve(normalized);
+      }
+
+      return supabase
+        .from('stock_batches')
+        .insert(toDbStockBatch(normalized, user.id))
+        .select('*')
+        .single()
+        .then(({ data, error }) => {
+          if (error) {
+            console.warn('Could not sync stock batch:', error.message);
+            return normalized;
+          }
+          const mapped = fromDbStockBatch(data);
+          if (mapped) {
+            setBatches((prev) =>
+              prev.map((b) => (b.id === tempId ? mapped : b))
+            );
+            return mapped;
+          }
+          return normalized;
+        })
+        .catch((err) => {
+          console.warn('Could not sync stock batch:', err?.message);
+          return normalized;
+        });
+    },
+    [useCloud, isLive, user?.id, nextLocalBatchId]
+  );
+
+  const applyBatchUpdates = useCallback(
+    (updates = []) => {
+      if (!Array.isArray(updates) || updates.length === 0) return;
+      const updateMap = new Map(updates.map((u) => [u.id, u.remainingQty]));
+      setBatches((prev) =>
+        prev.map((b) =>
+          updateMap.has(b.id) ? { ...b, remainingQty: updateMap.get(b.id) } : b
+        )
+      );
+
+      if (!useCloud || !isLive || !user?.id) return;
+
+      updates.forEach(({ id, remainingQty }) => {
+        if (
+          !id ||
+          String(id).startsWith('local-batch-') ||
+          String(id).startsWith('opening-batch-')
+        ) {
+          return;
+        }
+        supabase
+          .from('stock_batches')
+          .update({ remaining_qty: Math.max(0, Math.round(Number(remainingQty) || 0)) })
+          .eq('id', id)
+          .eq('user_id', user.id)
+          .then(({ error }) => {
+            if (error) {
+              console.warn('Could not update stock batch:', error.message);
+            }
+          })
+          .catch(() => {});
+      });
+    },
+    [useCloud, isLive, user?.id]
+  );
+
+  const consumeStockFifo = useCallback(
+    (productId, qty, overrideBatches) => {
+      const sourceBatches =
+        overrideBatches || batches.filter((b) => b.productId === productId);
+      const result = consumeFifoBatches(sourceBatches, qty);
+      applyBatchUpdates(result.updates);
+      return result;
+    },
+    [batches, applyBatchUpdates]
+  );
+
+  const restoreStockBatches = useCallback(
+    (productId, allocations = []) => {
+      if (!productId || !Array.isArray(allocations) || allocations.length === 0) {
+        return;
+      }
+      const updates = [];
+      const fallbackCreates = [];
+      const byId = new Map(batches.map((b) => [b.id, b]));
+
+      allocations.forEach((alloc) => {
+        const qty = Math.max(0, Math.round(Number(alloc?.qty) || 0));
+        if (qty <= 0) return;
+        const unitCost = Math.max(0, Number(alloc?.unitCost) || 0);
+        const existing = alloc?.batchId ? byId.get(alloc.batchId) : null;
+
+        if (existing) {
+          const room = Math.max(0, existing.initialQty - existing.remainingQty);
+          const putBack = Math.min(room, qty);
+          if (putBack > 0) {
+            updates.push({
+              id: existing.id,
+              remainingQty: existing.remainingQty + putBack,
+            });
+          }
+          const overflow = qty - putBack;
+          if (overflow > 0) {
+            fallbackCreates.push({ qty: overflow, unitCost });
+          }
+        } else {
+          fallbackCreates.push({ qty, unitCost });
+        }
+      });
+
+      if (updates.length > 0) {
+        applyBatchUpdates(updates);
+      }
+      fallbackCreates.forEach(({ qty, unitCost }) => {
+        addStockBatch({
+          productId,
+          qty,
+          unitCost,
+          source: 'void_restore',
+        });
+      });
+    },
+    [batches, applyBatchUpdates, addStockBatch]
+  );
+
+  const deductPurchaseBatch = useCallback(
+    (productId, purchaseId, qty) => {
+      const targetQty = Math.max(0, Math.round(Number(qty) || 0));
+      if (!productId || targetQty <= 0) return;
+
+      const productBatches = sortBatchesFifo(
+        batches.filter(
+          (b) => b.productId === productId && (Number(b.remainingQty) || 0) > 0
+        )
+      );
+      const matchingPurchase = productBatches.filter(
+        (b) => purchaseId && b.purchaseId === purchaseId
+      );
+      const otherBatches = productBatches.filter(
+        (b) => !purchaseId || b.purchaseId !== purchaseId
+      );
+
+      let rem = targetQty;
+      const updates = [];
+      for (const b of [...matchingPurchase, ...otherBatches]) {
+        if (rem <= 0) break;
+        const take = Math.min(b.remainingQty, rem);
+        updates.push({ id: b.id, remainingQty: b.remainingQty - take });
+        rem -= take;
+      }
+      applyBatchUpdates(updates);
+    },
+    [batches, applyBatchUpdates]
+  );
 
   const recordMovement = useCallback(
     (entry) => {
@@ -270,6 +531,7 @@ export function InventoryProvider({ children }) {
         reason: String(entry.reason || '').trim(),
         note: String(entry.note || '').trim(),
         saleId: entry.saleId || null,
+        purchaseId: entry.purchaseId || null,
         referenceLabel: String(entry.referenceLabel || '').trim(),
         createdAt,
       };
@@ -405,6 +667,12 @@ export function InventoryProvider({ children }) {
               nextStock: mapped.stock,
               reason: 'Initial stock',
             });
+            addStockBatch({
+              productId: mapped.id,
+              qty: mapped.stock,
+              unitCost: mapped.price,
+              source: 'initial',
+            });
           }
         }
       } else {
@@ -419,16 +687,29 @@ export function InventoryProvider({ children }) {
             nextStock: payload.stock,
             reason: 'Initial stock',
           });
+          addStockBatch({
+            productId: localId,
+            qty: payload.stock,
+            unitCost: payload.price,
+            source: 'initial',
+          });
         }
       }
     },
-    [useCloud, isLive, user?.id, recordMovement]
+    [useCloud, isLive, user?.id, recordMovement, addStockBatch]
   );
 
   const updateProduct = useCallback(
     async (id, data) => {
       const previous = products.find((item) => item.id === id);
       const prevStock = Math.max(0, Math.round(Number(previous?.stock) || 0));
+      const prevPrice =
+        previous !== undefined ? Math.max(0, Number(previous.price) || 0) : null;
+      const nextPrice = Math.max(0, Number(data.price) || 0);
+      const nextPreviousPrice =
+        prevPrice !== null && nextPrice !== prevPrice
+          ? prevPrice
+          : previous?.previousPrice ?? null;
       const payload = {
         name: data.name.trim(),
         sku: data.sku.trim().toUpperCase(),
@@ -438,7 +719,8 @@ export function InventoryProvider({ children }) {
         finish: (data.finish || '').trim(),
         stock: Math.max(0, Number(data.stock) || 0),
         minStock: Math.max(0, Number(data.minStock) || 0),
-        price: Math.max(0, Number(data.price) || 0),
+        price: nextPrice,
+        previousPrice: nextPreviousPrice,
         imageUrl: data.imageUrl || undefined,
         updatedAt: new Date().toISOString(),
       };
@@ -489,11 +771,24 @@ export function InventoryProvider({ children }) {
       if (nextStock === prevStock) return;
 
       const updatedAt = new Date().toISOString();
+      const appliedDelta = nextStock - prevStock;
       setProducts((prev) =>
         prev.map((item) =>
           item.id === id ? { ...item, stock: nextStock, updatedAt } : item
         )
       );
+
+      if (appliedDelta > 0) {
+        addStockBatch({
+          productId: id,
+          qty: appliedDelta,
+          unitCost: Number(target.price) || 0,
+          source: 'manual_add',
+          receivedAt: updatedAt,
+        });
+      } else if (appliedDelta < 0) {
+        consumeStockFifo(id, Math.abs(appliedDelta));
+      }
 
       // Coalesce consecutive ±1 taps on the same product within 15 seconds
       const nowMs = Date.now();
@@ -566,6 +861,8 @@ export function InventoryProvider({ children }) {
       patchMovement,
       removeMovement,
       nextLocalMovementId,
+      addStockBatch,
+      consumeStockFifo,
     ]
   );
 
@@ -600,24 +897,101 @@ export function InventoryProvider({ children }) {
       }
 
       quickAdjustTrackRef.current.delete(id);
-      if (!meta?.skipMovement && previous && safeStock !== prevStock) {
+      if (previous && safeStock !== prevStock) {
         const delta = safeStock - prevStock;
-        recordMovement({
-          productId: id,
-          movementType:
-            meta.movementType || (delta > 0 ? 'manual_add' : 'manual_remove'),
-          delta,
-          prevStock,
-          nextStock: safeStock,
-          reason: meta.reason || '',
-          note: meta.note || '',
-          saleId: meta.saleId || null,
-          referenceLabel: meta.referenceLabel || '',
-          createdAt: updatedAt,
-        });
+        if (!meta?.skipBatch) {
+          if (delta > 0) {
+            addStockBatch({
+              productId: id,
+              qty: delta,
+              unitCost:
+                meta.unitCost !== undefined
+                  ? Number(meta.unitCost)
+                  : Number(previous.price) || 0,
+              source:
+                meta.movementType === 'purchase'
+                  ? 'purchase'
+                  : meta.movementType === 'void_restore'
+                  ? 'void_restore'
+                  : 'manual_add',
+              purchaseId: meta.purchaseId || null,
+              receivedAt: updatedAt,
+            });
+          } else {
+            consumeStockFifo(id, Math.abs(delta));
+          }
+        }
+        if (!meta?.skipMovement) {
+          recordMovement({
+            productId: id,
+            movementType:
+              meta.movementType || (delta > 0 ? 'manual_add' : 'manual_remove'),
+            delta,
+            prevStock,
+            nextStock: safeStock,
+            reason: meta.reason || '',
+            note: meta.note || '',
+            saleId: meta.saleId || null,
+            purchaseId: meta.purchaseId || null,
+            referenceLabel: meta.referenceLabel || '',
+            createdAt: updatedAt,
+          });
+        }
       }
     },
-    [products, useCloud, isLive, user?.id, recordMovement]
+    [
+      products,
+      useCloud,
+      isLive,
+      user?.id,
+      recordMovement,
+      addStockBatch,
+      consumeStockFifo,
+    ]
+  );
+
+  const updateProductPrice = useCallback(
+    async (id, nextValue, { previousPrice } = {}) => {
+      const target = products.find((p) => p.id === id);
+      if (!target) return;
+      const safePrice = Math.max(0, Number(nextValue) || 0);
+      const resolvedPrev =
+        previousPrice !== undefined
+          ? previousPrice === null
+            ? null
+            : Math.max(0, Number(previousPrice) || 0)
+          : Math.max(0, Number(target.price) || 0);
+      const updatedAt = new Date().toISOString();
+
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                price: safePrice,
+                previousPrice: resolvedPrev,
+                updatedAt,
+              }
+            : item
+        )
+      );
+
+      if (useCloud && isLive && user?.id) {
+        const { error } = await supabase
+          .from('products')
+          .update({ price: safePrice, previous_price: resolvedPrev })
+          .eq('id', id)
+          .eq('user_id', user.id);
+        if (error) {
+          console.warn('Could not sync updated fixture price:', error.message);
+          setProducts((prev) =>
+            prev.map((item) => (item.id === id ? target : item))
+          );
+          throw error;
+        }
+      }
+    },
+    [products, useCloud, isLive, user?.id]
   );
 
   const deleteProduct = useCallback(
@@ -634,6 +1008,7 @@ export function InventoryProvider({ children }) {
       quickAdjustTrackRef.current.delete(id);
       setProducts((prev) => prev.filter((item) => item.id !== id));
       setMovements((prev) => prev.filter((m) => m.productId !== id));
+      setBatches((prev) => prev.filter((b) => b.productId !== id));
       return target;
     },
     [useCloud, isLive, user?.id, products]
@@ -661,6 +1036,12 @@ export function InventoryProvider({ children }) {
               nextStock: mapped.stock,
               reason: 'Restored fixture',
             });
+            addStockBatch({
+              productId: mapped.id,
+              qty: mapped.stock,
+              unitCost: mapped.price,
+              source: 'initial',
+            });
           }
         }
       } else {
@@ -677,10 +1058,16 @@ export function InventoryProvider({ children }) {
             nextStock: Number(product.stock),
             reason: 'Restored fixture',
           });
+          addStockBatch({
+            productId: product.id,
+            qty: Number(product.stock),
+            unitCost: Number(product.price) || 0,
+            source: 'initial',
+          });
         }
       }
     },
-    [useCloud, isLive, user?.id, recordMovement]
+    [useCloud, isLive, user?.id, recordMovement, addStockBatch]
   );
 
   const addCategory = useCallback(
@@ -814,7 +1201,24 @@ export function InventoryProvider({ children }) {
     setProducts(MOCK_PRODUCTS);
     setCategories(DEFAULT_CATEGORIES);
     setMovements(buildDemoOpeningMovements(MOCK_PRODUCTS));
+    setBatches(buildDemoOpeningBatches(MOCK_PRODUCTS));
   }, []);
+
+  const getProductBatches = useCallback(
+    (productId) =>
+      sortBatchesFifo(batches.filter((b) => b.productId === productId)),
+    [batches]
+  );
+
+  const getProductStockValue = useCallback(
+    (productId, fallbackProduct = null) => {
+      const product =
+        products.find((p) => p.id === productId) || fallbackProduct;
+      const productBatches = batches.filter((b) => b.productId === productId);
+      return computeProductStockValue(product, productBatches);
+    },
+    [products, batches]
+  );
 
   const getProductMovements = useCallback(
     (productId) =>
@@ -834,11 +1238,23 @@ export function InventoryProvider({ children }) {
     const outOfStockItems = [];
     const categoryTotals = {};
 
+    const batchesByProduct = new Map();
+    for (const b of batches) {
+      if ((Number(b.remainingQty) || 0) <= 0) continue;
+      if (!batchesByProduct.has(b.productId)) {
+        batchesByProduct.set(b.productId, []);
+      }
+      batchesByProduct.get(b.productId).push(b);
+    }
+
     for (const item of products) {
       const qty = Number(item.stock) || 0;
-      const price = Number(item.price) || 0;
+      const itemValue = computeProductStockValue(
+        item,
+        batchesByProduct.get(item.id) || []
+      );
       totalItems += qty;
-      totalValue += qty * price;
+      totalValue += itemValue;
 
       const status = getStockStatus(qty, item.minStock);
       if (status === 'out') {
@@ -853,7 +1269,7 @@ export function InventoryProvider({ children }) {
       }
       categoryTotals[cat].units += qty;
       categoryTotals[cat].skus += 1;
-      categoryTotals[cat].value += qty * price;
+      categoryTotals[cat].value += itemValue;
     }
 
     const needsAttention = [...outOfStockItems, ...lowStockItems].sort(
@@ -876,13 +1292,14 @@ export function InventoryProvider({ children }) {
       needsAttention,
       categoryBreakdown,
     };
-  }, [products]);
+  }, [products, batches]);
 
   const value = useMemo(
     () => ({
       products,
       categories,
       movements,
+      batches,
       loading,
       isLive,
       syncError,
@@ -892,7 +1309,14 @@ export function InventoryProvider({ children }) {
       updateProduct,
       adjustStock,
       setStock,
+      updateProductPrice,
       getProductMovements,
+      getProductBatches,
+      getProductStockValue,
+      addStockBatch,
+      consumeStockFifo,
+      restoreStockBatches,
+      deductPurchaseBatch,
       deleteProduct,
       restoreProduct,
       addCategory,
@@ -905,6 +1329,7 @@ export function InventoryProvider({ children }) {
       products,
       categories,
       movements,
+      batches,
       loading,
       isLive,
       syncError,
@@ -914,7 +1339,14 @@ export function InventoryProvider({ children }) {
       updateProduct,
       adjustStock,
       setStock,
+      updateProductPrice,
       getProductMovements,
+      getProductBatches,
+      getProductStockValue,
+      addStockBatch,
+      consumeStockFifo,
+      restoreStockBatches,
+      deductPurchaseBatch,
       deleteProduct,
       restoreProduct,
       addCategory,

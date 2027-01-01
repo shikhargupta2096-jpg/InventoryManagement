@@ -114,4 +114,38 @@ describe('invoicePdf generator', () => {
     );
     expect(res).toEqual({ uri: 'file:///scoped-cache/LUMINA-LUM-2026-0001.pdf' });
   });
+
+  test('buildInvoiceHtml prints pre-GST taxable line rate for GST-inclusive bills', () => {
+    const inclusiveSale = {
+      ...SAMPLE_SALE,
+      subtotal: 1400,
+      discountAmount: 0,
+      taxableAmount: 1186.44,
+      gstEnabled: true,
+      gstRate: 18,
+      gstInclusive: true,
+      cgstAmount: 106.78,
+      sgstAmount: 106.78,
+      grandTotal: 1400,
+      items: [
+        {
+          id: 'si-inc',
+          productName: 'Warm Pendant',
+          sku: 'PND-W-01',
+          qty: 1,
+          soldPrice: 1400,
+          lineTotal: 1400,
+        },
+      ],
+    };
+    const html = buildInvoiceHtml({
+      sale: inclusiveSale,
+      currency: '₹',
+      businessProfile: DEFAULT_BUSINESS_PROFILE,
+    });
+    expect(html).toContain('TAX INVOICE');
+    expect(html).toContain('₹1,186.44');
+    expect(html).toContain('₹106.78');
+    expect(html).toContain('₹1,400');
+  });
 });

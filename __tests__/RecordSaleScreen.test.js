@@ -40,11 +40,19 @@ describe('RecordSaleScreen UI', () => {
     );
     expect(screen.getByText('₹20,000')).toBeTruthy();
 
-    // Toggle GST on (default 18% CGST 9% + SGST 9% -> ₹23,600)
+    // Toggle GST on (defaults to GST-inclusive!)
     await fireEvent(
       screen.getByLabelText('Toggle GST billing'),
       'valueChange',
       true
+    );
+    expect(screen.getByText('Prices include GST')).toBeTruthy();
+
+    // Switch to Exclusive -> ₹20,000 + 18% GST = ₹23,600
+    await fireEvent(
+      screen.getByLabelText('Toggle GST-inclusive prices'),
+      'valueChange',
+      false
     );
     expect(screen.getByText('CGST (9%)')).toBeTruthy();
     expect(screen.getByText('SGST (9%)')).toBeTruthy();
@@ -56,6 +64,31 @@ describe('RecordSaleScreen UI', () => {
     expect(html).toContain('TAX INVOICE');
     expect(html).toContain('₹23,600');
     expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  });
+
+  test('defaults to GST-inclusive pricing (₹1,400 @ 18% -> ₹1,186.44 taxable + ₹213.56 GST)', async () => {
+    const navigation = createMockNavigation();
+    await renderWithProviders(
+      <RecordSaleScreen
+        navigation={navigation}
+        route={{ params: { initialProduct: MOCK_PRODUCTS[1] } }}
+      />
+    );
+
+    const rateInput = screen.getByLabelText(
+      `Rate for ${MOCK_PRODUCTS[1].name}`
+    );
+    await fireEvent.changeText(rateInput, '1400');
+
+    await fireEvent(
+      screen.getByLabelText('Toggle GST billing'),
+      'valueChange',
+      true
+    );
+
+    expect(screen.getByText('₹1,186.44')).toBeTruthy();
+    expect(screen.getAllByText('₹106.78').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('₹1,400').length).toBeGreaterThanOrEqual(2);
   });
 
   test('warns on backorder when selling above current stock', async () => {

@@ -41,10 +41,11 @@ describe('StockHistoryScreen UI', () => {
     );
 
     await fireEvent.press(screen.getByText('Save Only'));
+    const inv = `LUM-${new Date().getFullYear()}-0001`;
 
     // Sale entry appears in Stock History with direct invoice shortcut
-    expect(screen.getByText('Sale LUM-2026-0001')).toBeTruthy();
-    await fireEvent.press(screen.getByText(/View invoice LUM-2026-0001/));
+    expect(screen.getByText(`Sale ${inv}`)).toBeTruthy();
+    await fireEvent.press(screen.getByText(new RegExp(`View invoice ${inv}`)));
 
     // Shared SaleDetailModal opens with PDF reshare action
     expect(screen.getByText('Share Invoice PDF')).toBeTruthy();
