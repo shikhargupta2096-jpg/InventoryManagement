@@ -4,13 +4,14 @@ import DashboardScreen from '../src/screens/DashboardScreen';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('DashboardScreen UI', () => {
-  test('renders overview KPIs, Needs Attention preview, and Demo pill', async () => {
+  test('renders overview KPIs, Needs Attention preview, and Offline pill when disconnected', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(<DashboardScreen navigation={navigation} />);
 
     expect(screen.getByText('Overview')).toBeTruthy();
     expect(screen.getByText('TOTAL INVENTORY VALUE')).toBeTruthy();
-    expect(screen.getByText('Demo')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(screen.queryByText('Demo')).toBeNull();
     expect(screen.getByText('Needs Attention')).toBeTruthy();
     expect(screen.getByText('See all (4)')).toBeTruthy();
     expect(screen.getByText('By Category')).toBeTruthy();

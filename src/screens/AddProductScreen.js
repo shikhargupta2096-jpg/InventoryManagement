@@ -28,7 +28,7 @@ import SlidingChipGroup from '../components/SlidingChipGroup';
 
 export default function AddProductScreen({ navigation, route }) {
   const { theme } = useTheme();
-  const { user, demoMode } = useAuth();
+  const { user } = useAuth();
   const { currency, defaultMinStock } = useSettings();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -142,7 +142,7 @@ export default function AddProductScreen({ navigation, route }) {
     setIsSubmitting(true);
     try {
       const previousImageUrl = editingProduct?.imageUrl || '';
-      const activeUserId = demoMode ? null : user?.id || null;
+      const activeUserId = user?.id || null;
       let finalImageUrl = imageUrl.trim() || null;
 
       if (finalImageUrl && finalImageUrl !== previousImageUrl) {

@@ -45,7 +45,7 @@ describe('productPhotos helpers', () => {
     );
   });
 
-  test('uploadProductPhoto returns remote URLs untouched and keeps local URI in Demo Mode', async () => {
+  test('uploadProductPhoto returns remote URLs untouched and keeps local URI when unauthenticated', async () => {
     await expect(
       uploadProductPhoto({
         uri: 'https://cdn.example.com/lamp.jpg',

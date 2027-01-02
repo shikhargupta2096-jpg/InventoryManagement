@@ -4,7 +4,7 @@ import InventoryListScreen from '../src/screens/InventoryListScreen';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('InventoryListScreen UI', () => {
-  test('renders demo catalog, filters by search, and clears empty results', async () => {
+  test('renders catalog, filters by search, and clears empty results', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(
       <InventoryListScreen navigation={navigation} route={{ params: {} }} />

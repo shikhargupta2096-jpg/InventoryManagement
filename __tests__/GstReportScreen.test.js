@@ -5,7 +5,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 import GstReportScreen from '../src/screens/GstReportScreen';
 import RecordSaleScreen from '../src/screens/RecordSaleScreen';
 import RecordPurchaseScreen from '../src/screens/RecordPurchaseScreen';
-import { MOCK_PRODUCTS } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 import { getFyQuarter, shiftQuarter } from '../src/utils/gstReport';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 

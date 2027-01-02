@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import * as Print from 'expo-print';
 import { fireEvent, screen } from '@testing-library/react-native';
 import RecordSaleScreen from '../src/screens/RecordSaleScreen';
-import { MOCK_PRODUCTS } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('RecordSaleScreen UI', () => {

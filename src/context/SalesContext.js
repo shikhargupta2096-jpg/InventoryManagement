@@ -27,7 +27,7 @@ import { consumeFifoBatches } from '../utils/stockBatches';
 const SalesContext = createContext(null);
 
 export function SalesProvider({ children }) {
-  const { user, demoMode } = useAuth();
+  const { user } = useAuth();
   const {
     products,
     isLive,
@@ -36,8 +36,7 @@ export function SalesProvider({ children }) {
     consumeStockFifo,
     restoreStockBatches,
   } = useInventory();
-  const useCloud =
-    isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
+  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user);
 
   const [sales, setSales] = useState([]);
   const [loading, setLoading] = useState(false);

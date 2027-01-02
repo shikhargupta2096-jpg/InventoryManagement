@@ -27,7 +27,7 @@ import { round2 } from '../utils/salesMath';
 const PurchasesContext = createContext(null);
 
 export function PurchasesProvider({ children }) {
-  const { user, demoMode } = useAuth();
+  const { user } = useAuth();
   const {
     products,
     isLive,
@@ -36,8 +36,7 @@ export function PurchasesProvider({ children }) {
     addStockBatch,
     deductPurchaseBatch,
   } = useInventory();
-  const useCloud =
-    isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
+  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user);
 
   const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(false);

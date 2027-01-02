@@ -8,6 +8,11 @@ import { InventoryProvider } from '../src/context/InventoryContext';
 import { SalesProvider } from '../src/context/SalesContext';
 import { PurchasesProvider } from '../src/context/PurchasesContext';
 import { ToastProvider } from '../src/context/ToastContext';
+import {
+  MOCK_PRODUCTS,
+  buildOpeningBatches,
+  buildOpeningMovements,
+} from './fixtures';
 
 export function createMockNavigation(overrides = {}) {
   return {
@@ -20,12 +25,21 @@ export function createMockNavigation(overrides = {}) {
 }
 
 export function AllProviders({ children }) {
+  const initialSeed = React.useMemo(
+    () => ({
+      products: MOCK_PRODUCTS,
+      movements: buildOpeningMovements(MOCK_PRODUCTS),
+      batches: buildOpeningBatches(MOCK_PRODUCTS),
+    }),
+    []
+  );
+
   return (
     <SafeAreaProvider>
       <ThemeProvider>
         <AuthProvider>
           <SettingsProvider>
-            <InventoryProvider>
+            <InventoryProvider initialSeed={initialSeed}>
               <SalesProvider>
                 <PurchasesProvider>
                   <ToastProvider>{children}</ToastProvider>
@@ -40,8 +54,7 @@ export function AllProviders({ children }) {
 }
 
 /**
- * Renders UI inside all real app providers and flushes Demo Mode's initial 280ms timer
- * so products and categories are immediately hydrated.
+ * Renders UI inside all real app providers seeded with in-memory test fixtures.
  */
 export async function renderWithProviders(
   ui,
