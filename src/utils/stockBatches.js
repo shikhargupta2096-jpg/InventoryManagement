@@ -106,25 +106,53 @@ export function groupActiveBatchesByPrice(batches = []) {
 
 /**
  * Computes exact remaining stock value from active FIFO batches when present.
+ * Caps counted batch units at `product.stock` so stale/drifted batches can never
+ * inflate inventory value above actual on-hand stock, and returns 0 when stock is 0.
  * Falls back to stock * product.price if no active batches are loaded yet.
  */
 export function computeProductStockValue(product, batches = []) {
-  const active = (batches || []).filter(
-    (b) => (Number(b?.remainingQty) || 0) > 0
-  );
-  if (active.length > 0) {
-    return active.reduce(
-      (sum, b) =>
-        round2(
-          sum +
-            Math.max(0, Math.round(Number(b.remainingQty) || 0)) *
-              Math.max(0, round2(b.unitCost))
-        ),
-      0
-    );
+  const hasExplicitStock =
+    product !== null &&
+    product !== undefined &&
+    product.stock !== undefined &&
+    product.stock !== null;
+  const stock = hasExplicitStock ? Math.max(0, Number(product.stock) || 0) : 0;
+  const price = Math.max(0, Number(product?.price) || 0);
+
+  if (hasExplicitStock && stock === 0) {
+    return 0;
   }
 
-  const stock = Math.max(0, Number(product?.stock) || 0);
-  const price = Math.max(0, Number(product?.price) || 0);
+  const active = sortBatchesFifo(
+    (batches || []).filter((b) => (Number(b?.remainingQty) || 0) > 0)
+  );
+  if (active.length > 0) {
+    if (!hasExplicitStock) {
+      return active.reduce(
+        (sum, b) =>
+          round2(
+            sum +
+              Math.max(0, Math.round(Number(b.remainingQty) || 0)) *
+                Math.max(0, round2(b.unitCost))
+          ),
+        0
+      );
+    }
+
+    let remaining = stock;
+    let total = 0;
+    for (const b of active) {
+      if (remaining <= 0) break;
+      const qty = Math.max(0, Math.round(Number(b.remainingQty) || 0));
+      const take = Math.min(qty, remaining);
+      total = round2(total + take * Math.max(0, round2(b.unitCost)));
+      remaining -= take;
+    }
+    if (remaining > 0) {
+      total = round2(total + remaining * price);
+    }
+    return total;
+  }
+
   return round2(stock * price);
 }

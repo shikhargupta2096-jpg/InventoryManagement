@@ -1,4 +1,11 @@
-import React, { useState, useLayoutEffect, useMemo } from 'react';
+import React, {
+  useState,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+} from 'react';
 import {
   View,
   Text,
@@ -7,10 +14,12 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Image,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
@@ -30,7 +39,18 @@ export default function AddProductScreen({ navigation, route }) {
   const { theme } = useTheme();
   const { user } = useAuth();
   const { currency, defaultMinStock } = useSettings();
+  const insets = useSafeAreaInsets();
   const styles = useMemo(() => createStyles(theme), [theme]);
+
+  const scrollViewRef = useRef(null);
+  const maxRootHeightRef = useRef(0);
+  const currentRootHeightRef = useRef(0);
+  const keyboardVisibleRef = useRef(false);
+  const bottomFieldFocusedRef = useRef(false);
+  const kbMeasureTimerRef = useRef(null);
+  const scrollTimerRef = useRef(null);
+  const [androidKbOffset, setAndroidKbOffset] = useState(0);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   const editingProduct = route?.params?.product || null;
   const isEditing = Boolean(editingProduct);
@@ -65,6 +85,75 @@ export default function AddProductScreen({ navigation, route }) {
   );
   const [imageUrl, setImageUrl] = useState(editingProduct?.imageUrl || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const scheduleScrollToBottom = useCallback((delay = 100) => {
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      scrollViewRef.current?.scrollToEnd({ animated: true });
+    }, delay);
+  }, []);
+
+  const handleRootLayout = useCallback((event) => {
+    const h = event?.nativeEvent?.layout?.height || 0;
+    if (h <= 0) return;
+    currentRootHeightRef.current = h;
+    if (!keyboardVisibleRef.current && h > maxRootHeightRef.current) {
+      maxRootHeightRef.current = h;
+    }
+  }, []);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      keyboardVisibleRef.current = true;
+      setKeyboardVisible(true);
+
+      if (Platform.OS === 'android') {
+        const rawHeight = e?.endCoordinates?.height || 0;
+        if (kbMeasureTimerRef.current) clearTimeout(kbMeasureTimerRef.current);
+        kbMeasureTimerRef.current = setTimeout(() => {
+          const alreadyResized = Math.max(
+            0,
+            maxRootHeightRef.current - currentRootHeightRef.current
+          );
+          const needed = Math.max(0, rawHeight - alreadyResized);
+          setAndroidKbOffset(needed);
+          if (bottomFieldFocusedRef.current) {
+            scheduleScrollToBottom(80);
+          }
+        }, 40);
+      } else if (bottomFieldFocusedRef.current) {
+        scheduleScrollToBottom(80);
+      }
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardVisibleRef.current = false;
+      setKeyboardVisible(false);
+      if (kbMeasureTimerRef.current) clearTimeout(kbMeasureTimerRef.current);
+      setAndroidKbOffset(0);
+    });
+
+    return () => {
+      showSub?.remove?.();
+      hideSub?.remove?.();
+      if (kbMeasureTimerRef.current) clearTimeout(kbMeasureTimerRef.current);
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, [scheduleScrollToBottom]);
+
+  const handleBottomFieldFocus = useCallback(() => {
+    bottomFieldFocusedRef.current = true;
+    scheduleScrollToBottom(120);
+  }, [scheduleScrollToBottom]);
+
+  const handleUpperFieldFocus = useCallback(() => {
+    bottomFieldFocusedRef.current = false;
+  }, []);
 
   const handlePickPhoto = async (source) => {
     Haptics.selectionAsync().catch(() => {});
@@ -224,17 +313,27 @@ export default function AddProductScreen({ navigation, route }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
+    <View
+      style={[
+        styles.flex,
+        Platform.OS === 'android' && androidKbOffset > 0
+          ? { paddingBottom: androidKbOffset }
+          : null,
+      ]}
+      onLayout={handleRootLayout}
     >
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
       >
+        <ScrollView
+          ref={scrollViewRef}
+          style={styles.container}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         <Text style={styles.sectionLabel}>PHOTO</Text>
         <View style={styles.card}>
           <View style={styles.photoRow}>
@@ -320,6 +419,7 @@ export default function AddProductScreen({ navigation, route }) {
               placeholderTextColor={theme.colors.textTertiary}
               value={name}
               onChangeText={setName}
+              onFocus={handleUpperFieldFocus}
             />
           </View>
 
@@ -335,6 +435,7 @@ export default function AddProductScreen({ navigation, route }) {
               autoCorrect={false}
               value={sku}
               onChangeText={setSku}
+              onFocus={handleUpperFieldFocus}
             />
           </View>
 
@@ -392,6 +493,7 @@ export default function AddProductScreen({ navigation, route }) {
               placeholderTextColor={theme.colors.textTertiary}
               value={wattage}
               onChangeText={setWattage}
+              onFocus={handleUpperFieldFocus}
             />
           </View>
 
@@ -435,6 +537,7 @@ export default function AddProductScreen({ navigation, route }) {
               placeholderTextColor={theme.colors.textTertiary}
               value={finish}
               onChangeText={setFinish}
+              onFocus={handleUpperFieldFocus}
             />
             <View style={{ marginTop: 8 }}>
               <SlidingChipGroup
@@ -479,6 +582,10 @@ export default function AddProductScreen({ navigation, route }) {
                 keyboardType="number-pad"
                 value={stock}
                 onChangeText={setStock}
+                onFocus={handleBottomFieldFocus}
+                onBlur={() => {
+                  bottomFieldFocusedRef.current = false;
+                }}
               />
             </View>
             <View style={styles.verticalDivider} />
@@ -491,6 +598,10 @@ export default function AddProductScreen({ navigation, route }) {
                 keyboardType="number-pad"
                 value={minStock}
                 onChangeText={setMinStock}
+                onFocus={handleBottomFieldFocus}
+                onBlur={() => {
+                  bottomFieldFocusedRef.current = false;
+                }}
               />
             </View>
           </View>
@@ -506,24 +617,13 @@ export default function AddProductScreen({ navigation, route }) {
               keyboardType="decimal-pad"
               value={price}
               onChangeText={setPrice}
+              onFocus={handleBottomFieldFocus}
+              onBlur={() => {
+                bottomFieldFocusedRef.current = false;
+              }}
             />
           </View>
         </View>
-
-        <TouchableOpacity
-          style={[styles.saveButton, isSubmitting && styles.saveButtonDisabled]}
-          onPress={handleSave}
-          disabled={isSubmitting}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.saveButtonText}>
-            {isSubmitting
-              ? 'Saving...'
-              : isEditing
-              ? 'Save Changes'
-              : 'Add Product'}
-          </Text>
-        </TouchableOpacity>
 
         {isEditing ? (
           <TouchableOpacity
@@ -539,8 +639,36 @@ export default function AddProductScreen({ navigation, route }) {
             <Text style={styles.deleteButtonText}>Delete Product</Text>
           </TouchableOpacity>
         ) : null}
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+
+        {/* Pinned primary save bar — always visible without scrolling */}
+        <View
+          style={[
+            styles.footerBar,
+            {
+              paddingBottom: keyboardVisible
+                ? 10
+                : Math.max(insets.bottom, 14),
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={[styles.saveButton, isSubmitting && styles.saveButtonDisabled]}
+            onPress={handleSave}
+            disabled={isSubmitting}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.saveButtonText}>
+              {isSubmitting
+                ? 'Saving...'
+                : isEditing
+                ? 'Save Changes'
+                : 'Add Product'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -559,7 +687,7 @@ const createStyles = (theme) =>
     content: {
       paddingHorizontal: theme.spacing.m,
       paddingTop: theme.spacing.m,
-      paddingBottom: 40,
+      paddingBottom: 24,
     },
     sectionLabel: {
       color: theme.colors.textTertiary,
@@ -651,12 +779,18 @@ const createStyles = (theme) =>
       fontSize: 11,
       fontWeight: '500',
     },
+    footerBar: {
+      backgroundColor: theme.colors.background,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
+      paddingHorizontal: theme.spacing.m,
+      paddingTop: 12,
+    },
     saveButton: {
       backgroundColor: theme.colors.primary,
       borderRadius: theme.borderRadius.m,
       paddingVertical: 14,
       alignItems: 'center',
-      marginTop: theme.spacing.s,
     },
     saveButtonDisabled: {
       opacity: 0.6,
