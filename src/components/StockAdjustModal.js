@@ -5,7 +5,6 @@ import {
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,6 +15,9 @@ import { useTheme } from '../context/ThemeContext';
 import { getStockStatus } from '../utils/constants';
 import { MOVEMENT_REASONS } from '../utils/stockMovements';
 import SlidingSegmentedControl from './SlidingSegmentedControl';
+import { useOverlayBlurTarget } from '../context/OverlayHostContext';
+import PortalOverlay from './PortalOverlay';
+import GlassSurface from './GlassSurface';
 
 const MODE_SEGMENTS = [
   { key: 'add', label: '+ Add' },
@@ -27,6 +29,7 @@ const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
 
 export default function StockAdjustModal({ product, onClose, onConfirm }) {
   const { theme } = useTheme();
+  const blurTarget = useOverlayBlurTarget();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [mode, setMode] = useState('add');
@@ -97,20 +100,26 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
   };
 
   return (
-    <Modal
-      transparent
-      visible={Boolean(product)}
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
+    <PortalOverlay visible={Boolean(product)} onRequestClose={onClose}>
       <KeyboardAvoidingView
         style={styles.overlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
+        <GlassSurface
+          blurTarget={blurTarget}
+          intensity={46}
+          tintColor={theme.colors.sheetBackdropTint}
+          style={StyleSheet.absoluteFill}
+        />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
-        <View style={styles.sheet}>
+        <View style={styles.sheetShadow}>
+          <GlassSurface
+            blurTarget={blurTarget}
+            intensity={65}
+            tintColor={theme.colors.sheetGlass}
+            style={styles.sheet}
+          >
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerMeta}>
@@ -276,9 +285,10 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
               {saving ? 'Updating...' : 'Update Stock'}
             </Text>
           </TouchableOpacity>
+          </GlassSurface>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </PortalOverlay>
   );
 }
 
@@ -286,18 +296,11 @@ const createStyles = (theme) =>
   StyleSheet.create({
     overlay: {
       flex: 1,
-      backgroundColor: theme.colors.backdrop,
       justifyContent: 'center',
       paddingHorizontal: 20,
     },
-    sheet: {
-      backgroundColor: theme.colors.sheetGlass,
+    sheetShadow: {
       borderRadius: theme.borderRadius.xl,
-      borderWidth: 1,
-      borderTopWidth: 1.5,
-      borderColor: theme.colors.glassBorder,
-      borderTopColor: theme.colors.sheetTopBorder,
-      padding: theme.spacing.l,
       ...Platform.select({
         ios: {
           shadowColor: theme.colors.shadow,
@@ -309,6 +312,14 @@ const createStyles = (theme) =>
           elevation: 16,
         },
       }),
+    },
+    sheet: {
+      borderRadius: theme.borderRadius.xl,
+      borderWidth: 1,
+      borderTopWidth: 1.5,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.sheetTopBorder,
+      padding: theme.spacing.l,
     },
     header: {
       flexDirection: 'row',

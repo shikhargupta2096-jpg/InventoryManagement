@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  Modal,
   Pressable,
   TouchableOpacity,
   ScrollView,
@@ -17,6 +16,9 @@ import { useSettings } from '../context/SettingsContext';
 import { useSales } from '../context/SalesContext';
 import { useToast } from '../context/ToastContext';
 import { exportInvoicePdf } from '../utils/invoicePdf';
+import { useOverlayBlurTarget } from '../context/OverlayHostContext';
+import PortalOverlay from './PortalOverlay';
+import GlassSurface from './GlassSurface';
 
 function formatShortDate(iso) {
   const dt = iso ? new Date(iso) : null;
@@ -39,6 +41,7 @@ export default function SaleDetailModal({ sale, onClose }) {
   const { currency, businessProfile, formatMoney } = useSettings();
   const { sales, updatePaymentStatus, voidSale } = useSales();
   const { showToast } = useToast();
+  const blurTarget = useOverlayBlurTarget();
 
   const liveSale = useMemo(() => {
     if (!sale) return null;
@@ -97,17 +100,20 @@ export default function SaleDetailModal({ sale, onClose }) {
   };
 
   return (
-    <Modal
-      transparent
-      visible={Boolean(liveSale)}
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onClose}
-    >
+    <PortalOverlay visible={Boolean(liveSale)} onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
+        <GlassSurface
+          blurTarget={blurTarget}
+          intensity={46}
+          tintColor={theme.colors.sheetBackdropTint}
+          style={StyleSheet.absoluteFill}
+        />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         {liveSale ? (
-          <View
+          <GlassSurface
+            blurTarget={blurTarget}
+            intensity={65}
+            tintColor={theme.colors.sheetGlass}
             style={[
               styles.sheet,
               { paddingBottom: Math.max(insets.bottom, 16) + 8 },
@@ -265,10 +271,10 @@ export default function SaleDetailModal({ sale, onClose }) {
                 </TouchableOpacity>
               </View>
             ) : null}
-          </View>
+          </GlassSurface>
         ) : null}
       </View>
-    </Modal>
+    </PortalOverlay>
   );
 }
 
@@ -277,10 +283,8 @@ const createStyles = (theme) =>
     modalOverlay: {
       flex: 1,
       justifyContent: 'flex-end',
-      backgroundColor: theme.colors.backdrop,
     },
     sheet: {
-      backgroundColor: theme.colors.sheetGlass,
       borderTopLeftRadius: 26,
       borderTopRightRadius: 26,
       borderTopWidth: 1.5,
