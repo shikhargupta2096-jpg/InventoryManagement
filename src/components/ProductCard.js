@@ -262,10 +262,11 @@ const createStyles = (theme) =>
     card: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       padding: 12,
       marginBottom: 10,
       gap: 11,

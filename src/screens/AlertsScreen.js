@@ -17,6 +17,7 @@ import EmptyState from '../components/EmptyState';
 import SlidingSegmentedControl from '../components/SlidingSegmentedControl';
 import StockAdjustModal from '../components/StockAdjustModal';
 import ProductDetailSheet from '../components/ProductDetailSheet';
+import AmbientBackdrop from '../components/AmbientBackdrop';
 
 export default function AlertsScreen({ navigation, route }) {
   const { theme } = useTheme();
@@ -87,6 +88,7 @@ export default function AlertsScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <AmbientBackdrop />
       <View style={styles.header}>
         <Text style={styles.title}>Alerts</Text>
         <View

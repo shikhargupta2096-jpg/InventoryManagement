@@ -9,6 +9,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { BlurTargetView } from 'expo-blur';
 import { useFonts } from 'expo-font';
 import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
 import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
@@ -47,34 +48,39 @@ function MainTabs({ navigation }) {
   const { stats } = useInventory();
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const closeMenuRef = useRef(null);
+  const tabBlurTargetRef = useRef(null);
 
   return (
     <View style={{ flex: 1 }}>
-      <Tab.Navigator
-        tabBar={(props) => (
-          <FloatingTabBar
-            {...props}
-            dimmed={addMenuOpen}
-            onDismissMenu={() => closeMenuRef.current?.()}
-          />
-        )}
-        screenOptions={{
-          headerShown: false,
-          animation: 'shift',
-        }}
-      >
-        <Tab.Screen name="Dashboard" component={DashboardScreen} />
-        <Tab.Screen name="Catalog" component={InventoryListScreen} />
-        <Tab.Screen
-          name="Alerts"
-          component={AlertsScreen}
-          options={{
-            tabBarBadge: stats.alertCount > 0 ? stats.alertCount : undefined,
+      <BlurTargetView ref={tabBlurTargetRef} style={{ flex: 1 }}>
+        <Tab.Navigator
+          tabBar={(props) => (
+            <FloatingTabBar
+              {...props}
+              blurTarget={tabBlurTargetRef}
+              dimmed={addMenuOpen}
+              onDismissMenu={() => closeMenuRef.current?.()}
+            />
+          )}
+          screenOptions={{
+            headerShown: false,
+            animation: 'shift',
           }}
-        />
-      </Tab.Navigator>
+        >
+          <Tab.Screen name="Dashboard" component={DashboardScreen} />
+          <Tab.Screen name="Catalog" component={InventoryListScreen} />
+          <Tab.Screen
+            name="Alerts"
+            component={AlertsScreen}
+            options={{
+              tabBarBadge: stats.alertCount > 0 ? stats.alertCount : undefined,
+            }}
+          />
+        </Tab.Navigator>
+      </BlurTargetView>
 
       <FloatingAddMenu
+        blurTarget={tabBlurTargetRef}
         closeRef={closeMenuRef}
         onOpenChange={setAddMenuOpen}
         onRecordPurchase={() => navigation.navigate('RecordPurchase')}

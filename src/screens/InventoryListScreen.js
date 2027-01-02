@@ -22,6 +22,7 @@ import EmptyState from '../components/EmptyState';
 import SlidingChipGroup from '../components/SlidingChipGroup';
 import StockAdjustModal from '../components/StockAdjustModal';
 import ProductDetailSheet from '../components/ProductDetailSheet';
+import AmbientBackdrop from '../components/AmbientBackdrop';
 
 const SORT_OPTIONS = [
   { key: 'name', label: 'A–Z' },
@@ -178,6 +179,7 @@ export default function InventoryListScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <AmbientBackdrop />
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.title}>Catalog</Text>
