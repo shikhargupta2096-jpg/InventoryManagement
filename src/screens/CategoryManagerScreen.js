@@ -325,10 +325,11 @@ const createStyles = (theme) =>
       marginBottom: 8,
     },
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       overflow: 'hidden',
     },
     field: {

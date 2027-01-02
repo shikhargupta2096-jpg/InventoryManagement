@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import GlassSurface from './GlassSurface';
 
 const SPRING_OPEN = {
   stiffness: 340,
@@ -28,6 +29,7 @@ const SPRING_OPEN = {
 };
 
 export default function FloatingAddMenu({
+  blurTarget = null,
   onAddProduct,
   onAddCategory,
   onRecordSale,
@@ -223,7 +225,7 @@ export default function FloatingAddMenu({
 
   return (
     <>
-      {/* In-tree backdrop (NO Modal, NO Android elevation -> 0ms lag & no gray box) */}
+      {/* In-tree live blur backdrop (NO Modal, NO Android elevation -> smooth & zero gray box) */}
       {rendered ? (
         <Animated.View
           style={[styles.backdrop, { opacity: backdropAnim }]}
@@ -232,7 +234,14 @@ export default function FloatingAddMenu({
           onMoveShouldSetResponder={() => true}
           onResponderGrant={() => closeMenu()}
           onTouchStart={() => closeMenu()}
-        />
+        >
+          <GlassSurface
+            blurTarget={blurTarget}
+            intensity={36}
+            tintColor={theme.colors.blurBackdropTint}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
       ) : null}
 
       <View
@@ -247,18 +256,25 @@ export default function FloatingAddMenu({
             {onRecordPurchase ? (
               <Animated.View style={itemStyle(item4Anim, 28)}>
                 <TouchableOpacity
-                  style={styles.menuRow}
                   activeOpacity={0.82}
                   onPress={() => handleSelect(onRecordPurchase)}
+                  style={styles.menuRowShadow}
                 >
-                  <Text style={styles.menuLabel}>Record Purchase</Text>
-                  <View style={styles.menuIconCircle}>
-                    <Ionicons
-                      name="bag-add-outline"
-                      size={18}
-                      color={theme.colors.primary}
-                    />
-                  </View>
+                  <GlassSurface
+                    blurTarget={blurTarget}
+                    intensity={50}
+                    tintColor={theme.colors.menuSurface}
+                    style={styles.menuRow}
+                  >
+                    <Text style={styles.menuLabel}>Record Purchase</Text>
+                    <View style={styles.menuIconCircle}>
+                      <Ionicons
+                        name="bag-add-outline"
+                        size={18}
+                        color={theme.colors.primary}
+                      />
+                    </View>
+                  </GlassSurface>
                 </TouchableOpacity>
               </Animated.View>
             ) : null}
@@ -266,53 +282,74 @@ export default function FloatingAddMenu({
             {onRecordSale ? (
               <Animated.View style={itemStyle(item3Anim, 24)}>
                 <TouchableOpacity
-                  style={styles.menuRow}
                   activeOpacity={0.82}
                   onPress={() => handleSelect(onRecordSale)}
+                  style={styles.menuRowShadow}
                 >
-                  <Text style={styles.menuLabel}>Record Sale</Text>
-                  <View style={styles.menuIconCircle}>
-                    <Ionicons
-                      name="receipt-outline"
-                      size={18}
-                      color={theme.colors.primary}
-                    />
-                  </View>
+                  <GlassSurface
+                    blurTarget={blurTarget}
+                    intensity={50}
+                    tintColor={theme.colors.menuSurface}
+                    style={styles.menuRow}
+                  >
+                    <Text style={styles.menuLabel}>Record Sale</Text>
+                    <View style={styles.menuIconCircle}>
+                      <Ionicons
+                        name="receipt-outline"
+                        size={18}
+                        color={theme.colors.primary}
+                      />
+                    </View>
+                  </GlassSurface>
                 </TouchableOpacity>
               </Animated.View>
             ) : null}
 
             <Animated.View style={itemStyle(item2Anim, 20)}>
               <TouchableOpacity
-                style={styles.menuRow}
                 activeOpacity={0.82}
                 onPress={() => handleSelect(onAddCategory)}
+                style={styles.menuRowShadow}
               >
-                <Text style={styles.menuLabel}>Add Category</Text>
-                <View style={styles.menuIconCircle}>
-                  <Ionicons
-                    name="pricetag-outline"
-                    size={18}
-                    color={theme.colors.primary}
-                  />
-                </View>
+                <GlassSurface
+                  blurTarget={blurTarget}
+                  intensity={50}
+                  tintColor={theme.colors.menuSurface}
+                  style={styles.menuRow}
+                >
+                  <Text style={styles.menuLabel}>Add Category</Text>
+                  <View style={styles.menuIconCircle}>
+                    <Ionicons
+                      name="pricetag-outline"
+                      size={18}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                </GlassSurface>
               </TouchableOpacity>
             </Animated.View>
 
             <Animated.View style={itemStyle(item1Anim, 14)}>
               <TouchableOpacity
-                style={styles.menuRow}
                 activeOpacity={0.82}
                 onPress={() => handleSelect(onAddProduct)}
+                style={styles.menuRowShadow}
               >
-                <Text style={styles.menuLabel}>Add Product</Text>
-                <View style={[styles.menuIconCircle, styles.menuIconPrimary]}>
-                  <Ionicons
-                    name="cube-outline"
-                    size={18}
-                    color={theme.colors.textInverse}
-                  />
-                </View>
+                <GlassSurface
+                  blurTarget={blurTarget}
+                  intensity={50}
+                  tintColor={theme.colors.menuSurface}
+                  style={styles.menuRow}
+                >
+                  <Text style={styles.menuLabel}>Add Product</Text>
+                  <View style={[styles.menuIconCircle, styles.menuIconPrimary]}>
+                    <Ionicons
+                      name="cube-outline"
+                      size={18}
+                      color={theme.colors.textInverse}
+                    />
+                  </View>
+                </GlassSurface>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -345,7 +382,6 @@ const createStyles = (theme) =>
       left: 0,
       right: 0,
       bottom: 0,
-      backgroundColor: theme.colors.backdrop,
       zIndex: 40,
       // Explicitly NO elevation on Android to prevent shadow-box artifacts
     },
@@ -360,17 +396,8 @@ const createStyles = (theme) =>
       gap: 10,
       marginBottom: 12,
     },
-    menuRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      backgroundColor: theme.colors.menuSurface,
-      borderWidth: 1,
-      borderColor: theme.colors.menuBorder,
+    menuRowShadow: {
       borderRadius: theme.borderRadius.pill,
-      paddingLeft: 16,
-      paddingRight: 6,
-      paddingVertical: 6,
       ...Platform.select({
         ios: {
           shadowColor: theme.colors.shadow,
@@ -379,9 +406,21 @@ const createStyles = (theme) =>
           shadowRadius: 16,
         },
         android: {
-          elevation: 8,
+          elevation: 6,
         },
       }),
+    },
+    menuRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      borderWidth: 1,
+      borderColor: theme.colors.menuBorder,
+      borderTopColor: theme.colors.dockTopBorder,
+      borderRadius: theme.borderRadius.pill,
+      paddingLeft: 16,
+      paddingRight: 6,
+      paddingVertical: 6,
     },
     menuLabel: {
       color: theme.colors.text,

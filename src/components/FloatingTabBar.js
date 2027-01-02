@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
+import GlassSurface from './GlassSurface';
 
 const DOCK_PADDING_H = 6;
 const DOCK_PADDING_V = 6;
@@ -38,6 +39,7 @@ export default function FloatingTabBar({
   state,
   descriptors,
   navigation,
+  blurTarget = null,
   dimmed = false,
   onDismissMenu,
 }) {
@@ -100,29 +102,35 @@ export default function FloatingTabBar({
   };
 
   const fadeColors = theme.isDark
-    ? ['rgba(10, 10, 10, 0)', 'rgba(10, 10, 10, 0.78)', 'rgba(10, 10, 10, 0.98)']
-    : ['rgba(247, 245, 240, 0)', 'rgba(247, 245, 240, 0.82)', 'rgba(247, 245, 240, 0.98)'];
+    ? ['rgba(10, 10, 10, 0)', 'rgba(10, 10, 10, 0.28)', 'rgba(10, 10, 10, 0.62)']
+    : ['rgba(247, 245, 240, 0)', 'rgba(247, 245, 240, 0.30)', 'rgba(247, 245, 240, 0.64)'];
 
   return (
     <>
       <LinearGradient
         pointerEvents="none"
         colors={fadeColors}
-        locations={[0, 0.55, 1]}
-        style={[styles.bottomFade, { height: bottomOffset + 92 }]}
+        locations={[0, 0.52, 1]}
+        style={[styles.bottomFade, { height: bottomOffset + 84 }]}
       />
 
       <View
         pointerEvents="box-none"
         style={[styles.wrapper, { bottom: bottomOffset }]}
       >
-      <View
-        style={[
-          styles.dock,
-          dimmed && styles.dockDimmed,
-        ]}
-        onLayout={handleDockLayout}
-      >
+        <View
+          style={[
+            styles.dockShadow,
+            dimmed && styles.dockDimmed,
+          ]}
+          onLayout={handleDockLayout}
+        >
+          <GlassSurface
+            blurTarget={blurTarget}
+            intensity={46}
+            tintColor={theme.colors.dockBackground}
+            style={styles.dock}
+          >
         {tabWidth > 0 ? (
           <Animated.View
             pointerEvents="none"
@@ -210,7 +218,8 @@ export default function FloatingTabBar({
             </TouchableOpacity>
           );
         })}
-      </View>
+          </GlassSurface>
+        </View>
       </View>
     </>
   );
@@ -230,28 +239,32 @@ const createStyles = (theme) =>
       right: 20,
       alignItems: 'center',
     },
-    dock: {
+    dockShadow: {
       width: '100%',
-      flexDirection: 'row',
-      alignItems: 'center',
-      position: 'relative',
-      backgroundColor: theme.colors.dockBackground,
       borderRadius: theme.borderRadius.pill,
-      borderWidth: 1,
-      borderColor: theme.colors.dockBorder,
-      paddingHorizontal: DOCK_PADDING_H,
-      paddingVertical: DOCK_PADDING_V,
       ...Platform.select({
         ios: {
           shadowColor: theme.colors.shadow,
           shadowOffset: { width: 0, height: 10 },
           shadowOpacity: theme.colors.shadowOpacity,
-          shadowRadius: 20,
+          shadowRadius: 22,
         },
         android: {
-          elevation: theme.isDark ? 16 : 8,
+          elevation: theme.isDark ? 14 : 8,
         },
       }),
+    },
+    dock: {
+      width: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      position: 'relative',
+      borderRadius: theme.borderRadius.pill,
+      borderWidth: 1,
+      borderColor: theme.colors.dockBorder,
+      borderTopColor: theme.colors.dockTopBorder,
+      paddingHorizontal: DOCK_PADDING_H,
+      paddingVertical: DOCK_PADDING_V,
     },
     dockDimmed: {
       ...Platform.select({

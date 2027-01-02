@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,10 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurTargetView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
+import GlassSurface from '../components/GlassSurface';
+import AmbientBackdrop from '../components/AmbientBackdrop';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useSettings } from '../context/SettingsContext';
@@ -270,6 +273,7 @@ export default function RecordSaleScreen({ navigation, route }) {
 
   const switchTrackOff = theme.isDark ? '#27272A' : '#D6D3CD';
   const switchThumbOn = theme.colors.textInverse;
+  const scrollBlurRef = useRef(null);
 
   return (
     <KeyboardAvoidingView
@@ -277,12 +281,14 @@ export default function RecordSaleScreen({ navigation, route }) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
+      <BlurTargetView ref={scrollBlurRef} style={styles.root}>
+        <AmbientBackdrop />
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Add Fixtures */}
         <Text style={styles.sectionLabel}>ADD FIXTURES</Text>
         <View style={styles.searchBox}>
@@ -754,9 +760,13 @@ export default function RecordSaleScreen({ navigation, route }) {
           ) : null}
         </View>
       </ScrollView>
+      </BlurTargetView>
 
-      {/* Sticky Footer */}
-      <View
+      {/* Sticky Frosted Footer */}
+      <GlassSurface
+        blurTarget={scrollBlurRef}
+        intensity={44}
+        tintColor={theme.colors.footerGlass}
         style={[
           styles.footer,
           { paddingBottom: Math.max(insets.bottom, 12) + 4 },
@@ -797,7 +807,7 @@ export default function RecordSaleScreen({ navigation, route }) {
             </Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </GlassSurface>
     </KeyboardAvoidingView>
   );
 }
@@ -886,10 +896,11 @@ const createStyles = (theme) =>
       fontFamily: theme.fonts.semibold,
     },
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       marginBottom: theme.spacing.l,
       overflow: 'hidden',
     },
@@ -1144,9 +1155,8 @@ const createStyles = (theme) =>
       fontFamily: theme.fonts.semibold,
     },
     footer: {
-      backgroundColor: theme.colors.background,
       borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
+      borderTopColor: theme.colors.glassBorder,
       paddingHorizontal: theme.spacing.m,
       paddingTop: 12,
     },

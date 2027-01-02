@@ -698,10 +698,11 @@ const createStyles = (theme) =>
       marginTop: 8,
     },
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       marginBottom: theme.spacing.m,
       overflow: 'hidden',
     },

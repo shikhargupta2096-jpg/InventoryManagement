@@ -20,7 +20,10 @@ import {
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BlurTargetView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
+import GlassSurface from '../components/GlassSurface';
+import AmbientBackdrop from '../components/AmbientBackdrop';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +46,7 @@ export default function AddProductScreen({ navigation, route }) {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const scrollViewRef = useRef(null);
+  const scrollBlurRef = useRef(null);
   const maxRootHeightRef = useRef(0);
   const currentRootHeightRef = useRef(0);
   const keyboardVisibleRef = useRef(false);
@@ -327,13 +331,15 @@ export default function AddProductScreen({ navigation, route }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
       >
-        <ScrollView
-          ref={scrollViewRef}
-          style={styles.container}
-          contentContainerStyle={styles.content}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
+        <BlurTargetView ref={scrollBlurRef} style={styles.flex}>
+          <AmbientBackdrop />
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.container}
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
         <Text style={styles.sectionLabel}>PHOTO</Text>
         <View style={styles.card}>
           <View style={styles.photoRow}>
@@ -640,9 +646,13 @@ export default function AddProductScreen({ navigation, route }) {
           </TouchableOpacity>
         ) : null}
         </ScrollView>
+        </BlurTargetView>
 
-        {/* Pinned primary save bar — always visible without scrolling */}
-        <View
+        {/* Pinned frosted primary save bar — always visible without scrolling */}
+        <GlassSurface
+          blurTarget={scrollBlurRef}
+          intensity={44}
+          tintColor={theme.colors.footerGlass}
           style={[
             styles.footerBar,
             {
@@ -666,7 +676,7 @@ export default function AddProductScreen({ navigation, route }) {
                 : 'Add Product'}
             </Text>
           </TouchableOpacity>
-        </View>
+        </GlassSurface>
       </KeyboardAvoidingView>
     </View>
   );
@@ -699,10 +709,11 @@ const createStyles = (theme) =>
       marginTop: 8,
     },
     card: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       marginBottom: theme.spacing.m,
       overflow: 'hidden',
     },
@@ -780,9 +791,8 @@ const createStyles = (theme) =>
       fontWeight: '500',
     },
     footerBar: {
-      backgroundColor: theme.colors.background,
       borderTopWidth: 1,
-      borderTopColor: theme.colors.border,
+      borderTopColor: theme.colors.glassBorder,
       paddingHorizontal: theme.spacing.m,
       paddingTop: 12,
     },

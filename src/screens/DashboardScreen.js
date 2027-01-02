@@ -25,6 +25,7 @@ import StockAdjustModal from '../components/StockAdjustModal';
 import ProductDetailSheet from '../components/ProductDetailSheet';
 import AnimatedNumber from '../components/AnimatedNumber';
 import AnimatedProgressBar from '../components/AnimatedProgressBar';
+import AmbientBackdrop from '../components/AmbientBackdrop';
 
 const THEME_META = {
   dark: { icon: 'moon-outline', label: 'Dark' },
@@ -183,6 +184,7 @@ export default function DashboardScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <AmbientBackdrop />
       <Animated.ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -726,10 +728,11 @@ const createStyles = (theme) =>
       fontWeight: '600',
     },
     heroCard: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.xl,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       padding: theme.spacing.l,
       marginBottom: 12,
     },
@@ -784,10 +787,11 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       paddingHorizontal: theme.spacing.m,
       paddingVertical: 14,
       marginBottom: 10,
@@ -796,10 +800,11 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       paddingHorizontal: theme.spacing.m,
       paddingVertical: 11,
       marginBottom: theme.spacing.xl,
@@ -863,10 +868,11 @@ const createStyles = (theme) =>
     },
     kpiCard: {
       flex: 1,
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       padding: theme.spacing.m,
     },
     kpiCardActive: {
@@ -918,10 +924,11 @@ const createStyles = (theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       padding: theme.spacing.m,
     },
     allGoodText: {
@@ -930,10 +937,11 @@ const createStyles = (theme) =>
       flex: 1,
     },
     categoryCard: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       paddingHorizontal: theme.spacing.m,
     },
     catRow: {

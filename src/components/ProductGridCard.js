@@ -256,10 +256,11 @@ const createStyles = (theme) =>
   StyleSheet.create({
     card: {
       flex: 1,
-      backgroundColor: theme.colors.surface,
+      backgroundColor: theme.colors.glassCard,
       borderRadius: theme.borderRadius.l,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.glassTopBorder,
       overflow: 'hidden',
       marginBottom: 10,
     },

@@ -43,6 +43,18 @@ jest.mock('expo-linear-gradient', () => {
   };
 });
 
+jest.mock('expo-blur', () => {
+  const ReactActual = require('react');
+  const { View } = require('react-native');
+  return {
+    BlurView: ({ children, ...props }) =>
+      ReactActual.createElement(View, props, children),
+    BlurTargetView: ReactActual.forwardRef(({ children, ...props }, ref) =>
+      ReactActual.createElement(View, { ref, ...props }, children)
+    ),
+  };
+});
+
 jest.mock('@expo/vector-icons', () => {
   const ReactActual = require('react');
   const { Text } = require('react-native');
