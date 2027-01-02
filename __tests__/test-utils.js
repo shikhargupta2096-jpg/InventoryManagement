@@ -9,6 +9,10 @@ import { SalesProvider } from '../src/context/SalesContext';
 import { PurchasesProvider } from '../src/context/PurchasesContext';
 import { ToastProvider } from '../src/context/ToastContext';
 import {
+  OverlayHostOutlet,
+  OverlayHostProvider,
+} from '../src/context/OverlayHostContext';
+import {
   MOCK_PRODUCTS,
   buildOpeningBatches,
   buildOpeningMovements,
@@ -42,7 +46,12 @@ export function AllProviders({ children }) {
             <InventoryProvider initialSeed={initialSeed}>
               <SalesProvider>
                 <PurchasesProvider>
-                  <ToastProvider>{children}</ToastProvider>
+                  <OverlayHostProvider>
+                    <ToastProvider>
+                      {children}
+                      <OverlayHostOutlet />
+                    </ToastProvider>
+                  </OverlayHostProvider>
                 </PurchasesProvider>
               </SalesProvider>
             </InventoryProvider>

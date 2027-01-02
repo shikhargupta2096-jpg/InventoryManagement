@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   Pressable,
   StyleSheet,
-  Modal,
   Animated,
   Easing,
   PanResponder,
@@ -23,6 +22,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useSettings } from '../context/SettingsContext';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
+import { useOverlayBlurTarget } from '../context/OverlayHostContext';
+import PortalOverlay from './PortalOverlay';
+import GlassSurface from './GlassSurface';
 import {
   getCategoryIcon,
   getColorTempMeta,
@@ -47,6 +49,7 @@ export default function ProductDetailSheet({
   const { products, categories, getProductBatches, getProductStockValue } =
     useInventory();
   const { showToast } = useToast();
+  const blurTarget = useOverlayBlurTarget();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -111,6 +114,12 @@ export default function ProductDetailSheet({
       }),
     ]).start();
   }, [backdropOpacity, translateY]);
+
+  useEffect(() => {
+    if (!visible || !product) return undefined;
+    const rafId = requestAnimationFrame(() => handleModalShow());
+    return () => cancelAnimationFrame(rafId);
+  }, [visible, product, handleModalShow]);
 
   const finishClose = useCallback(
     (afterClose) => {
@@ -646,17 +655,16 @@ export default function ProductDetailSheet({
   );
 
   return (
-    <Modal
-      transparent
-      visible={visible}
-      animationType="none"
-      statusBarTranslucent
-      onShow={handleModalShow}
-      onRequestClose={() => dismiss()}
-    >
+    <PortalOverlay visible={visible} onRequestClose={() => dismiss()}>
       <View style={styles.root}>
-        {/* Backdrop — tap outside to dismiss */}
+        {/* Live-blurred backdrop — tap outside to dismiss */}
         <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
+          <GlassSurface
+            blurTarget={blurTarget}
+            intensity={46}
+            tintColor={theme.colors.sheetBackdropTint}
+            style={StyleSheet.absoluteFill}
+          />
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={() => dismiss()}
@@ -674,6 +682,15 @@ export default function ProductDetailSheet({
             },
           ]}
         >
+          {/* Real hardware live-blur sheet glass clipped cleanly inside rounded corners */}
+          <GlassSurface
+            pointerEvents="none"
+            blurTarget={blurTarget}
+            intensity={65}
+            tintColor={theme.colors.sheetGlass}
+            style={styles.sheetGlassFill}
+          />
+
           {/* Visual top drag handle — dragging anywhere on the sheet dismisses */}
           <View collapsable={false} style={styles.handleArea}>
             <View style={styles.handle} />
@@ -695,7 +712,7 @@ export default function ProductDetailSheet({
           )}
         </Animated.View>
       </View>
-    </Modal>
+    </PortalOverlay>
   );
 }
 
@@ -707,17 +724,10 @@ const createStyles = (theme) =>
     },
     backdrop: {
       ...StyleSheet.absoluteFillObject,
-      backgroundColor: theme.colors.backdrop,
     },
     sheet: {
-      backgroundColor: theme.colors.sheetGlass,
       borderTopLeftRadius: 26,
       borderTopRightRadius: 26,
-      borderTopWidth: 1.5,
-      borderLeftWidth: 1,
-      borderRightWidth: 1,
-      borderColor: theme.colors.glassBorder,
-      borderTopColor: theme.colors.sheetTopBorder,
       paddingHorizontal: theme.spacing.m,
       maxHeight: '90%',
       ...Platform.select({
@@ -731,6 +741,16 @@ const createStyles = (theme) =>
           elevation: 20,
         },
       }),
+    },
+    sheetGlassFill: {
+      ...StyleSheet.absoluteFillObject,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+      borderTopWidth: 1.5,
+      borderLeftWidth: 1,
+      borderRightWidth: 1,
+      borderColor: theme.colors.glassBorder,
+      borderTopColor: theme.colors.sheetTopBorder,
     },
     handleArea: {
       width: '100%',
