@@ -189,24 +189,42 @@ export default function InventoryListScreen({ navigation, route }) {
             </Text>
           </View>
         </View>
-        <TouchableOpacity
-          style={styles.shareCatalogBtn}
-          activeOpacity={0.75}
-          onPress={() => {
-            Haptics.selectionAsync().catch(() => {});
-            navigation.navigate('ShareCatalog', {
-              initialCategory: activeFilter,
-            });
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Share catalog PDF"
-        >
-          <Ionicons
-            name="share-outline"
-            size={17}
-            color={theme.colors.textSecondary}
-          />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            style={styles.shareCatalogBtn}
+            activeOpacity={0.75}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              navigation.navigate('ShareCatalog', {
+                initialCategory: activeFilter,
+              });
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Share catalog PDF"
+          >
+            <Ionicons
+              name="share-outline"
+              size={17}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.shareCatalogBtn}
+            activeOpacity={0.75}
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              navigation.navigate('Settings');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Open settings"
+          >
+            <Ionicons
+              name="settings-outline"
+              size={17}
+              color={theme.colors.textSecondary}
+            />
+          </TouchableOpacity>
+        </View>
       </View>
 
       <View style={styles.searchWrapper}>
@@ -430,6 +448,11 @@ const createStyles = (theme) =>
       color: theme.colors.textSecondary,
       fontSize: 12,
       fontWeight: '600',
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
     },
     shareCatalogBtn: {
       width: 34,

@@ -5,8 +5,10 @@ import {
   StyleSheet,
   FlatList,
   RefreshControl,
+  TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useInventory } from '../context/InventoryContext';
@@ -90,23 +92,41 @@ export default function AlertsScreen({ navigation, route }) {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <AmbientBackdrop />
       <View style={styles.header}>
-        <Text style={styles.title}>Alerts</Text>
-        <View
-          style={[
-            styles.countBadge,
-            stats.alertCount > 0 && styles.countBadgeActive,
-          ]}
-        >
-          <Text
+        <View style={styles.headerLeft}>
+          <Text style={styles.title}>Alerts</Text>
+          <View
             style={[
-              styles.countText,
-              theme.tabular,
-              stats.alertCount > 0 && { color: theme.colors.warning },
+              styles.countBadge,
+              stats.alertCount > 0 && styles.countBadgeActive,
             ]}
           >
-            {stats.alertCount}
-          </Text>
+            <Text
+              style={[
+                styles.countText,
+                theme.tabular,
+                stats.alertCount > 0 && { color: theme.colors.warning },
+              ]}
+            >
+              {stats.alertCount}
+            </Text>
+          </View>
         </View>
+        <TouchableOpacity
+          style={styles.settingsBtn}
+          activeOpacity={0.75}
+          onPress={() => {
+            Haptics.selectionAsync().catch(() => {});
+            navigation.navigate('Settings');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+        >
+          <Ionicons
+            name="settings-outline"
+            size={17}
+            color={theme.colors.textSecondary}
+          />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.segmentWrap}>
@@ -189,10 +209,25 @@ const createStyles = (theme) =>
     header: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      justifyContent: 'space-between',
       paddingHorizontal: theme.spacing.m,
       paddingTop: theme.spacing.s,
       paddingBottom: theme.spacing.sm,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    settingsBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: theme.borderRadius.pill,
+      backgroundColor: theme.colors.surface,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     title: {
       color: theme.colors.text,
