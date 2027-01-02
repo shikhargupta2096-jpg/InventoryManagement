@@ -50,6 +50,8 @@ export function InventoryProvider({ children, initialSeed = null }) {
   const quickAdjustTrackRef = useRef(new Map());
   const movementSeqRef = useRef(0);
   const batchSeqRef = useRef(0);
+  const pendingBatchInsertsRef = useRef(new Map());
+  const batchUpdateChainsRef = useRef(new Map());
 
   const nextLocalMovementId = useCallback(() => {
     movementSeqRef.current += 1;
@@ -320,7 +322,7 @@ export function InventoryProvider({ children, initialSeed = null }) {
         return Promise.resolve(normalized);
       }
 
-      return supabase
+      const insertPromise = supabase
         .from('stock_batches')
         .insert(toDbStockBatch(normalized, user.id))
         .select('*')
@@ -342,7 +344,13 @@ export function InventoryProvider({ children, initialSeed = null }) {
         .catch((err) => {
           console.warn('Could not sync stock batch:', err?.message);
           return normalized;
+        })
+        .finally(() => {
+          pendingBatchInsertsRef.current.delete(tempId);
         });
+
+      pendingBatchInsertsRef.current.set(tempId, insertPromise);
+      return insertPromise;
     },
     [useCloud, isLive, user?.id, nextLocalBatchId]
   );
@@ -360,24 +368,46 @@ export function InventoryProvider({ children, initialSeed = null }) {
       if (!useCloud || !isLive || !user?.id) return;
 
       updates.forEach(({ id, remainingQty }) => {
-        if (
-          !id ||
-          String(id).startsWith('local-batch-') ||
-          String(id).startsWith('opening-batch-')
-        ) {
+        if (!id || String(id).startsWith('opening-batch-')) {
           return;
         }
-        supabase
-          .from('stock_batches')
-          .update({ remaining_qty: Math.max(0, Math.round(Number(remainingQty) || 0)) })
-          .eq('id', id)
-          .eq('user_id', user.id)
-          .then(({ error }) => {
+        const safeRemaining = Math.max(0, Math.round(Number(remainingQty) || 0));
+        const isTemp = String(id).startsWith('local-batch-');
+        const pendingInsert = isTemp
+          ? pendingBatchInsertsRef.current.get(id)
+          : null;
+
+        if (isTemp && !pendingInsert) {
+          return;
+        }
+
+        const prevChain = batchUpdateChainsRef.current.get(id) || Promise.resolve();
+        const nextChain = prevChain
+          .then(async () => {
+            let remoteId = id;
+            if (pendingInsert) {
+              const resolved = await pendingInsert;
+              remoteId = resolved?.id;
+            }
+            if (!remoteId || String(remoteId).startsWith('local-batch-')) {
+              return;
+            }
+            const { error } = await supabase
+              .from('stock_batches')
+              .update({ remaining_qty: safeRemaining })
+              .eq('id', remoteId)
+              .eq('user_id', user.id);
             if (error) {
               console.warn('Could not update stock batch:', error.message);
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            if (batchUpdateChainsRef.current.get(id) === nextChain) {
+              batchUpdateChainsRef.current.delete(id);
+            }
+          });
+        batchUpdateChainsRef.current.set(id, nextChain);
       });
     },
     [useCloud, isLive, user?.id]
@@ -712,9 +742,40 @@ export function InventoryProvider({ children, initialSeed = null }) {
           nextStock,
           reason: 'Edited stock',
         });
+
+        // Keep FIFO stock_batches reconciled when Edit Product changes stock
+        const activeBatchQty = batches
+          .filter(
+            (b) => b.productId === id && (Number(b.remainingQty) || 0) > 0
+          )
+          .reduce(
+            (sum, b) => sum + Math.max(0, Math.round(Number(b.remainingQty) || 0)),
+            0
+          );
+
+        if (nextStock < activeBatchQty) {
+          consumeStockFifo(id, activeBatchQty - nextStock);
+        } else if (nextStock > activeBatchQty) {
+          addStockBatch({
+            productId: id,
+            qty: nextStock - activeBatchQty,
+            unitCost: nextPrice,
+            source: 'manual_add',
+            receivedAt: payload.updatedAt,
+          });
+        }
       }
     },
-    [products, useCloud, isLive, user?.id, recordMovement]
+    [
+      products,
+      batches,
+      useCloud,
+      isLive,
+      user?.id,
+      recordMovement,
+      consumeStockFifo,
+      addStockBatch,
+    ]
   );
 
   const adjustStock = useCallback(
