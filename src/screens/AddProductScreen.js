@@ -20,7 +20,6 @@ import {
   Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurTargetView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import GlassSurface from '../components/GlassSurface';
 import AmbientBackdrop from '../components/AmbientBackdrop';
@@ -46,7 +45,6 @@ export default function AddProductScreen({ navigation, route }) {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const scrollViewRef = useRef(null);
-  const scrollBlurRef = useRef(null);
   const maxRootHeightRef = useRef(0);
   const currentRootHeightRef = useRef(0);
   const keyboardVisibleRef = useRef(false);
@@ -331,7 +329,7 @@ export default function AddProductScreen({ navigation, route }) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
       >
-        <BlurTargetView ref={scrollBlurRef} style={styles.flex}>
+        <View style={styles.flex}>
           <AmbientBackdrop />
           <ScrollView
             ref={scrollViewRef}
@@ -646,11 +644,10 @@ export default function AddProductScreen({ navigation, route }) {
           </TouchableOpacity>
         ) : null}
         </ScrollView>
-        </BlurTargetView>
+        </View>
 
         {/* Pinned frosted primary save bar — always visible without scrolling */}
         <GlassSurface
-          blurTarget={scrollBlurRef}
           intensity={44}
           tintColor={theme.colors.footerGlass}
           style={[

@@ -15,7 +15,6 @@ export function OverlayHostProvider({ children }) {
   const entriesRef = useRef([]);
   const backHandlersRef = useRef(new Map());
   const listenersRef = useRef(new Set());
-  const blurTargetRef = useRef(null);
 
   const notify = useCallback(() => {
     listenersRef.current.forEach((fn) => fn(entriesRef.current));
@@ -63,7 +62,6 @@ export function OverlayHostProvider({ children }) {
   // Stable context value — opening/updating a popup NEVER re-renders NavigationContainer
   const value = useMemo(
     () => ({
-      blurTargetRef,
       entriesRef,
       backHandlersRef,
       upsert,
@@ -84,15 +82,9 @@ export function useOverlayHost() {
   return useContext(OverlayHostContext);
 }
 
-export function useOverlayBlurTarget() {
-  const ctx = useContext(OverlayHostContext);
-  return ctx ? ctx.blurTargetRef : null;
-}
-
 /**
- * Renders mounted popup overlays strictly outside the root BlurTargetView
- * so Android `dimezisBlurViewSdk31Plus` can blur the entire underlying screen
- * without recursion or Dialog window separation.
+ * Renders mounted popup overlays in-tree above NavigationContainer so Android
+ * popups never suffer cross-window Dialog bugs or BlurView recursion.
  */
 export function OverlayHostOutlet() {
   const ctx = useContext(OverlayHostContext);

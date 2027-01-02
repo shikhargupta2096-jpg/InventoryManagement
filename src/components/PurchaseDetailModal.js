@@ -14,7 +14,6 @@ import { useTheme } from '../context/ThemeContext';
 import { useSettings } from '../context/SettingsContext';
 import { usePurchases } from '../context/PurchasesContext';
 import { useToast } from '../context/ToastContext';
-import { useOverlayBlurTarget } from '../context/OverlayHostContext';
 import PortalOverlay from './PortalOverlay';
 import GlassSurface from './GlassSurface';
 
@@ -39,7 +38,6 @@ export default function PurchaseDetailModal({ purchase, onClose }) {
   const { formatMoney } = useSettings();
   const { purchases, updatePurchasePaymentStatus, voidPurchase } = usePurchases();
   const { showToast } = useToast();
-  const blurTarget = useOverlayBlurTarget();
 
   const livePurchase = useMemo(() => {
     if (!purchase) return null;
@@ -89,7 +87,7 @@ export default function PurchaseDetailModal({ purchase, onClose }) {
     <PortalOverlay visible={Boolean(livePurchase)} onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <GlassSurface
-          blurTarget={blurTarget}
+          pointerEvents="none"
           intensity={46}
           tintColor={theme.colors.sheetBackdropTint}
           style={StyleSheet.absoluteFill}
@@ -97,7 +95,6 @@ export default function PurchaseDetailModal({ purchase, onClose }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         {livePurchase ? (
           <GlassSurface
-            blurTarget={blurTarget}
             intensity={65}
             tintColor={theme.colors.sheetGlass}
             style={[
@@ -257,6 +254,7 @@ const createStyles = (theme) =>
       justifyContent: 'flex-end',
     },
     sheet: {
+      backgroundColor: theme.colors.sheetGlass,
       borderTopLeftRadius: 26,
       borderTopRightRadius: 26,
       borderTopWidth: 1.5,

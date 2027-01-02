@@ -4,13 +4,12 @@ import { BlurView } from 'expo-blur';
 import { useTheme } from '../context/ThemeContext';
 
 /**
- * Hardware-accelerated frosted glass surface powered by expo-blur.
- * On Android 12+ (SDK 31+) uses native RenderEffect via `dimezisBlurViewSdk31Plus`
- * whenever a sibling `blurTarget` ref is supplied; gracefully falls back to a
- * tinted translucent layer (no warning, no crash) on older Android or Dialog Modals.
+ * Frosted glass surface.
+ * Uses native `BlurView` on iOS; on Android uses a guaranteed plain-View
+ * tinted specular surface (avoiding `dimezisBlurView` + `BlurTargetView`
+ * self-recursion and `react-native-screens` native crashes on SDK 58 / RN 0.88).
  */
 export default function GlassSurface({
-  blurTarget = null,
   intensity = 42,
   tint,
   tintColor,
@@ -20,10 +19,8 @@ export default function GlassSurface({
 }) {
   const { theme } = useTheme();
   const resolvedTint = tint || (theme.isDark ? 'dark' : 'light');
-  const canBlurAndroid = Platform.OS === 'android' && Boolean(blurTarget);
-  const useLiveBlur = Platform.OS === 'ios' || canBlurAndroid;
 
-  if (!useLiveBlur) {
+  if (Platform.OS !== 'ios') {
     return (
       <View
         {...rest}
@@ -38,15 +35,13 @@ export default function GlassSurface({
   }
 
   return (
-    <BlurView
-      {...rest}
-      blurTarget={Platform.OS === 'android' ? blurTarget : undefined}
-      blurMethod={Platform.OS === 'android' ? 'dimezisBlurViewSdk31Plus' : undefined}
-      blurReductionFactor={Platform.OS === 'android' ? 4 : undefined}
-      intensity={intensity}
-      tint={resolvedTint}
-      style={[styles.base, style]}
-    >
+    <View {...rest} style={[styles.base, style]}>
+      <BlurView
+        pointerEvents="none"
+        intensity={intensity}
+        tint={resolvedTint}
+        style={StyleSheet.absoluteFill}
+      />
       {tintColor ? (
         <View
           pointerEvents="none"
@@ -54,7 +49,7 @@ export default function GlassSurface({
         />
       ) : null}
       {children}
-    </BlurView>
+    </View>
   );
 }
 

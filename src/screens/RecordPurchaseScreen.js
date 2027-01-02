@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurTargetView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import GlassSurface from '../components/GlassSurface';
 import AmbientBackdrop from '../components/AmbientBackdrop';
@@ -264,7 +263,6 @@ export default function RecordPurchaseScreen({ navigation, route }) {
   };
 
   const switchTrackOff = theme.isDark ? '#27272A' : '#D6D3CD';
-  const scrollBlurRef = useRef(null);
 
   return (
     <KeyboardAvoidingView
@@ -272,7 +270,7 @@ export default function RecordPurchaseScreen({ navigation, route }) {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 0}
     >
-      <BlurTargetView ref={scrollBlurRef} style={styles.root}>
+      <View style={styles.root}>
         <AmbientBackdrop />
         <ScrollView
           style={styles.container}
@@ -681,10 +679,9 @@ export default function RecordPurchaseScreen({ navigation, route }) {
           </View>
         </View>
       </ScrollView>
-      </BlurTargetView>
+      </View>
 
       <GlassSurface
-        blurTarget={scrollBlurRef}
         intensity={44}
         tintColor={theme.colors.footerGlass}
         style={[

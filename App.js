@@ -9,7 +9,6 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { BlurTargetView } from 'expo-blur';
 import { useFonts } from 'expo-font';
 import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
 import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/500Medium';
@@ -27,7 +26,6 @@ import { ToastProvider } from './src/context/ToastContext';
 import {
   OverlayHostOutlet,
   OverlayHostProvider,
-  useOverlayBlurTarget,
 } from './src/context/OverlayHostContext';
 import FloatingTabBar from './src/components/FloatingTabBar';
 import FloatingAddMenu from './src/components/FloatingAddMenu';
@@ -53,39 +51,34 @@ function MainTabs({ navigation }) {
   const { stats } = useInventory();
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const closeMenuRef = useRef(null);
-  const tabBlurTargetRef = useRef(null);
 
   return (
     <View style={{ flex: 1 }}>
-      <BlurTargetView ref={tabBlurTargetRef} style={{ flex: 1 }}>
-        <Tab.Navigator
-          tabBar={(props) => (
-            <FloatingTabBar
-              {...props}
-              blurTarget={tabBlurTargetRef}
-              dimmed={addMenuOpen}
-              onDismissMenu={() => closeMenuRef.current?.()}
-            />
-          )}
-          screenOptions={{
-            headerShown: false,
-            animation: 'shift',
-          }}
-        >
-          <Tab.Screen name="Dashboard" component={DashboardScreen} />
-          <Tab.Screen name="Catalog" component={InventoryListScreen} />
-          <Tab.Screen
-            name="Alerts"
-            component={AlertsScreen}
-            options={{
-              tabBarBadge: stats.alertCount > 0 ? stats.alertCount : undefined,
-            }}
+      <Tab.Navigator
+        tabBar={(props) => (
+          <FloatingTabBar
+            {...props}
+            dimmed={addMenuOpen}
+            onDismissMenu={() => closeMenuRef.current?.()}
           />
-        </Tab.Navigator>
-      </BlurTargetView>
+        )}
+        screenOptions={{
+          headerShown: false,
+          animation: 'shift',
+        }}
+      >
+        <Tab.Screen name="Dashboard" component={DashboardScreen} />
+        <Tab.Screen name="Catalog" component={InventoryListScreen} />
+        <Tab.Screen
+          name="Alerts"
+          component={AlertsScreen}
+          options={{
+            tabBarBadge: stats.alertCount > 0 ? stats.alertCount : undefined,
+          }}
+        />
+      </Tab.Navigator>
 
       <FloatingAddMenu
-        blurTarget={tabBlurTargetRef}
         closeRef={closeMenuRef}
         onOpenChange={setAddMenuOpen}
         onRecordPurchase={() => navigation.navigate('RecordPurchase')}
@@ -100,7 +93,6 @@ function MainTabs({ navigation }) {
 function AppShell() {
   const { theme, isDark } = useTheme();
   const { user, authLoading } = useAuth();
-  const rootBlurTargetRef = useOverlayBlurTarget();
 
   const navTheme = useMemo(() => {
     const base = isDark ? DarkTheme : DefaultTheme;
@@ -142,109 +134,107 @@ function AppShell() {
 
   return (
     <View style={{ flex: 1 }}>
-      <BlurTargetView ref={rootBlurTargetRef} style={{ flex: 1 }}>
-        <NavigationContainer theme={navTheme}>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-          <Stack.Navigator
-            screenOptions={{
-              headerStyle: { backgroundColor: theme.colors.navCard },
-              headerTintColor: theme.colors.text,
-              headerTitleStyle: {
-                fontFamily: theme.fonts.semibold,
-                fontSize: 16,
-              },
-              headerShadowVisible: false,
-              contentStyle: { backgroundColor: theme.colors.background },
+      <NavigationContainer theme={navTheme}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack.Navigator
+          screenOptions={{
+            headerStyle: { backgroundColor: theme.colors.navCard },
+            headerTintColor: theme.colors.text,
+            headerTitleStyle: {
+              fontFamily: theme.fonts.semibold,
+              fontSize: 16,
+            },
+            headerShadowVisible: false,
+            contentStyle: { backgroundColor: theme.colors.background },
+          }}
+        >
+          <Stack.Screen
+            name="MainTabs"
+            component={MainTabs}
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="ProductForm"
+            component={AddProductScreen}
+            options={{
+              presentation: 'modal',
+              title: 'New Product',
             }}
-          >
-            <Stack.Screen
-              name="MainTabs"
-              component={MainTabs}
-              options={{ headerShown: false }}
-            />
-            <Stack.Screen
-              name="ProductForm"
-              component={AddProductScreen}
-              options={{
-                presentation: 'modal',
-                title: 'New Product',
-              }}
-            />
-            <Stack.Screen
-              name="CategoryManager"
-              component={CategoryManagerScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Categories',
-              }}
-            />
-            <Stack.Screen
-              name="Settings"
-              component={SettingsScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Settings',
-              }}
-            />
-            <Stack.Screen
-              name="ShareCatalog"
-              component={ShareCatalogScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Share Catalog PDF',
-              }}
-            />
-            <Stack.Screen
-              name="RecordSale"
-              component={RecordSaleScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Record Sale',
-              }}
-            />
-            <Stack.Screen
-              name="SalesHistory"
-              component={SalesHistoryScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Sales History',
-              }}
-            />
-            <Stack.Screen
-              name="StockHistory"
-              component={StockHistoryScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Stock History',
-              }}
-            />
-            <Stack.Screen
-              name="RecordPurchase"
-              component={RecordPurchaseScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Record Purchase',
-              }}
-            />
-            <Stack.Screen
-              name="PurchaseHistory"
-              component={PurchaseHistoryScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Purchase History',
-              }}
-            />
-            <Stack.Screen
-              name="GstReport"
-              component={GstReportScreen}
-              options={{
-                presentation: 'modal',
-                title: 'Quarterly GST Report',
-              }}
-            />
-          </Stack.Navigator>
-        </NavigationContainer>
-      </BlurTargetView>
+          />
+          <Stack.Screen
+            name="CategoryManager"
+            component={CategoryManagerScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Categories',
+            }}
+          />
+          <Stack.Screen
+            name="Settings"
+            component={SettingsScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Settings',
+            }}
+          />
+          <Stack.Screen
+            name="ShareCatalog"
+            component={ShareCatalogScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Share Catalog PDF',
+            }}
+          />
+          <Stack.Screen
+            name="RecordSale"
+            component={RecordSaleScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Record Sale',
+            }}
+          />
+          <Stack.Screen
+            name="SalesHistory"
+            component={SalesHistoryScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Sales History',
+            }}
+          />
+          <Stack.Screen
+            name="StockHistory"
+            component={StockHistoryScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Stock History',
+            }}
+          />
+          <Stack.Screen
+            name="RecordPurchase"
+            component={RecordPurchaseScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Record Purchase',
+            }}
+          />
+          <Stack.Screen
+            name="PurchaseHistory"
+            component={PurchaseHistoryScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Purchase History',
+            }}
+          />
+          <Stack.Screen
+            name="GstReport"
+            component={GstReportScreen}
+            options={{
+              presentation: 'modal',
+              title: 'Quarterly GST Report',
+            }}
+          />
+        </Stack.Navigator>
+      </NavigationContainer>
       <OverlayHostOutlet />
     </View>
   );

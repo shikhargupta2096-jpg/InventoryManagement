@@ -29,7 +29,6 @@ const SPRING_OPEN = {
 };
 
 export default function FloatingAddMenu({
-  blurTarget = null,
   onAddProduct,
   onAddCategory,
   onRecordSale,
@@ -236,7 +235,6 @@ export default function FloatingAddMenu({
           onTouchStart={() => closeMenu()}
         >
           <GlassSurface
-            blurTarget={blurTarget}
             intensity={36}
             tintColor={theme.colors.blurBackdropTint}
             style={StyleSheet.absoluteFill}
@@ -261,7 +259,6 @@ export default function FloatingAddMenu({
                   style={styles.menuRowShadow}
                 >
                   <GlassSurface
-                    blurTarget={blurTarget}
                     intensity={50}
                     tintColor={theme.colors.menuSurface}
                     style={styles.menuRow}
@@ -287,7 +284,6 @@ export default function FloatingAddMenu({
                   style={styles.menuRowShadow}
                 >
                   <GlassSurface
-                    blurTarget={blurTarget}
                     intensity={50}
                     tintColor={theme.colors.menuSurface}
                     style={styles.menuRow}
@@ -312,7 +308,6 @@ export default function FloatingAddMenu({
                 style={styles.menuRowShadow}
               >
                 <GlassSurface
-                  blurTarget={blurTarget}
                   intensity={50}
                   tintColor={theme.colors.menuSurface}
                   style={styles.menuRow}
@@ -336,7 +331,6 @@ export default function FloatingAddMenu({
                 style={styles.menuRowShadow}
               >
                 <GlassSurface
-                  blurTarget={blurTarget}
                   intensity={50}
                   tintColor={theme.colors.menuSurface}
                   style={styles.menuRow}

@@ -16,7 +16,6 @@ import { useSettings } from '../context/SettingsContext';
 import { useSales } from '../context/SalesContext';
 import { useToast } from '../context/ToastContext';
 import { exportInvoicePdf } from '../utils/invoicePdf';
-import { useOverlayBlurTarget } from '../context/OverlayHostContext';
 import PortalOverlay from './PortalOverlay';
 import GlassSurface from './GlassSurface';
 
@@ -41,7 +40,6 @@ export default function SaleDetailModal({ sale, onClose }) {
   const { currency, businessProfile, formatMoney } = useSettings();
   const { sales, updatePaymentStatus, voidSale } = useSales();
   const { showToast } = useToast();
-  const blurTarget = useOverlayBlurTarget();
 
   const liveSale = useMemo(() => {
     if (!sale) return null;
@@ -103,7 +101,7 @@ export default function SaleDetailModal({ sale, onClose }) {
     <PortalOverlay visible={Boolean(liveSale)} onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <GlassSurface
-          blurTarget={blurTarget}
+          pointerEvents="none"
           intensity={46}
           tintColor={theme.colors.sheetBackdropTint}
           style={StyleSheet.absoluteFill}
@@ -111,7 +109,6 @@ export default function SaleDetailModal({ sale, onClose }) {
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         {liveSale ? (
           <GlassSurface
-            blurTarget={blurTarget}
             intensity={65}
             tintColor={theme.colors.sheetGlass}
             style={[
@@ -285,6 +282,7 @@ const createStyles = (theme) =>
       justifyContent: 'flex-end',
     },
     sheet: {
+      backgroundColor: theme.colors.sheetGlass,
       borderTopLeftRadius: 26,
       borderTopRightRadius: 26,
       borderTopWidth: 1.5,
