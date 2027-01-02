@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BlurTargetView } from 'expo-blur';
 import { Ionicons } from '@expo/vector-icons';
 import GlassSurface from '../components/GlassSurface';
 import AmbientBackdrop from '../components/AmbientBackdrop';
@@ -186,11 +185,10 @@ export default function ShareCatalogScreen({ navigation, route }) {
   const switchTrackOff = theme.isDark ? '#27272A' : '#D6D3CD';
   const switchThumbOn = theme.colors.textInverse;
   const switchThumbOff = '#FFFFFF';
-  const scrollBlurRef = useRef(null);
 
   return (
     <View style={styles.root}>
-      <BlurTargetView ref={scrollBlurRef} style={styles.root}>
+      <View style={styles.root}>
         <AmbientBackdrop />
         <ScrollView
           style={styles.container}
@@ -444,11 +442,10 @@ export default function ShareCatalogScreen({ navigation, route }) {
           )}
         </View>
       </ScrollView>
-      </BlurTargetView>
+      </View>
 
       {/* Sticky Frosted Footer CTA */}
       <GlassSurface
-        blurTarget={scrollBlurRef}
         intensity={44}
         tintColor={theme.colors.footerGlass}
         style={[

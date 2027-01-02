@@ -22,7 +22,6 @@ import { useTheme } from '../context/ThemeContext';
 import { useSettings } from '../context/SettingsContext';
 import { useInventory } from '../context/InventoryContext';
 import { useToast } from '../context/ToastContext';
-import { useOverlayBlurTarget } from '../context/OverlayHostContext';
 import PortalOverlay from './PortalOverlay';
 import GlassSurface from './GlassSurface';
 import {
@@ -49,7 +48,6 @@ export default function ProductDetailSheet({
   const { products, categories, getProductBatches, getProductStockValue } =
     useInventory();
   const { showToast } = useToast();
-  const blurTarget = useOverlayBlurTarget();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -660,10 +658,16 @@ export default function ProductDetailSheet({
         {/* Live-blurred backdrop — tap outside to dismiss */}
         <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
           <GlassSurface
-            blurTarget={blurTarget}
+            pointerEvents="none"
             intensity={46}
-            tintColor={theme.colors.sheetBackdropTint}
             style={StyleSheet.absoluteFill}
+          />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: theme.colors.sheetBackdropTint },
+            ]}
           />
           <Pressable
             style={StyleSheet.absoluteFill}
@@ -682,10 +686,9 @@ export default function ProductDetailSheet({
             },
           ]}
         >
-          {/* Real hardware live-blur sheet glass clipped cleanly inside rounded corners */}
+          {/* Real hardware live-blur clipped cleanly inside rounded corners, plain RN tint guaranteed on top */}
           <GlassSurface
             pointerEvents="none"
-            blurTarget={blurTarget}
             intensity={65}
             tintColor={theme.colors.sheetGlass}
             style={styles.sheetGlassFill}
@@ -726,6 +729,7 @@ const createStyles = (theme) =>
       ...StyleSheet.absoluteFillObject,
     },
     sheet: {
+      backgroundColor: theme.colors.sheetGlass,
       borderTopLeftRadius: 26,
       borderTopRightRadius: 26,
       paddingHorizontal: theme.spacing.m,
@@ -738,7 +742,7 @@ const createStyles = (theme) =>
           shadowRadius: 24,
         },
         android: {
-          elevation: 20,
+          elevation: 24,
         },
       }),
     },

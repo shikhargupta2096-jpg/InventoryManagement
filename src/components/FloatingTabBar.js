@@ -39,7 +39,6 @@ export default function FloatingTabBar({
   state,
   descriptors,
   navigation,
-  blurTarget = null,
   dimmed = false,
   onDismissMenu,
 }) {
@@ -126,7 +125,6 @@ export default function FloatingTabBar({
           onLayout={handleDockLayout}
         >
           <GlassSurface
-            blurTarget={blurTarget}
             intensity={46}
             tintColor={theme.colors.dockBackground}
             style={styles.dock}

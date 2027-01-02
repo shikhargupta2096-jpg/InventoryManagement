@@ -15,7 +15,6 @@ import { useTheme } from '../context/ThemeContext';
 import { getStockStatus } from '../utils/constants';
 import { MOVEMENT_REASONS } from '../utils/stockMovements';
 import SlidingSegmentedControl from './SlidingSegmentedControl';
-import { useOverlayBlurTarget } from '../context/OverlayHostContext';
 import PortalOverlay from './PortalOverlay';
 import GlassSurface from './GlassSurface';
 
@@ -29,7 +28,6 @@ const QUICK_AMOUNTS = [5, 10, 25, 50, 100];
 
 export default function StockAdjustModal({ product, onClose, onConfirm }) {
   const { theme } = useTheme();
-  const blurTarget = useOverlayBlurTarget();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const [mode, setMode] = useState('add');
@@ -106,7 +104,7 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <GlassSurface
-          blurTarget={blurTarget}
+          pointerEvents="none"
           intensity={46}
           tintColor={theme.colors.sheetBackdropTint}
           style={StyleSheet.absoluteFill}
@@ -115,7 +113,6 @@ export default function StockAdjustModal({ product, onClose, onConfirm }) {
 
         <View style={styles.sheetShadow}>
           <GlassSurface
-            blurTarget={blurTarget}
             intensity={65}
             tintColor={theme.colors.sheetGlass}
             style={styles.sheet}
@@ -301,6 +298,7 @@ const createStyles = (theme) =>
     },
     sheetShadow: {
       borderRadius: theme.borderRadius.xl,
+      backgroundColor: theme.colors.sheetGlass,
       ...Platform.select({
         ios: {
           shadowColor: theme.colors.shadow,
@@ -309,7 +307,7 @@ const createStyles = (theme) =>
           shadowRadius: 24,
         },
         android: {
-          elevation: 16,
+          elevation: 24,
         },
       }),
     },
