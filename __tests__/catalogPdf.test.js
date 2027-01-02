@@ -8,7 +8,8 @@ import {
   escapeHtml,
   exportCatalogPdf,
 } from '../src/utils/catalogPdf';
-import { DEFAULT_BUSINESS_PROFILE, MOCK_PRODUCTS } from '../src/utils/constants';
+import { DEFAULT_BUSINESS_PROFILE } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 
 describe('catalogPdf generator', () => {
   test('escapeHtml sanitizes special HTML characters', () => {

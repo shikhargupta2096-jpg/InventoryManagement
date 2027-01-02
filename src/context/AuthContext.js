@@ -90,7 +90,6 @@ export function AuthProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState(null);
-  const [demoMode, setDemoMode] = useState(!isSupabaseConfigured);
   const handledUrlRef = useRef(null);
 
   const completeSessionFromUrl = useCallback(async (url) => {
@@ -121,7 +120,6 @@ export function AuthProvider({ children }) {
       throw new Error('Missing authentication code from Google redirect.');
     }
 
-    setDemoMode(false);
     setAuthError(null);
     return { ok: true };
   }, []);
@@ -175,9 +173,6 @@ export function AuthProvider({ children }) {
           console.warn('Supabase session check failed:', error.message);
         }
         setSession(data?.session || null);
-        if (data?.session) {
-          setDemoMode(false);
-        }
         setAuthLoading(false);
       })
       .catch((err) => {
@@ -191,7 +186,6 @@ export function AuthProvider({ children }) {
         if (!mounted) return;
         setSession(nextSession || null);
         if (nextSession) {
-          setDemoMode(false);
           setAuthError(null);
         }
       }
@@ -274,19 +268,6 @@ export function AuthProvider({ children }) {
       }
     }
     setSession(null);
-    setDemoMode(!isSupabaseConfigured);
-  }, []);
-
-  const enterDemoMode = useCallback(() => {
-    setAuthError(null);
-    setDemoMode(true);
-  }, []);
-
-  const exitDemoMode = useCallback(() => {
-    setAuthError(null);
-    if (isSupabaseConfigured) {
-      setDemoMode(false);
-    }
   }, []);
 
   const user = session?.user || null;
@@ -299,11 +280,8 @@ export function AuthProvider({ children }) {
       authLoading,
       signingIn,
       authError,
-      demoMode,
       signInWithGoogle,
       signOut,
-      enterDemoMode,
-      exitDemoMode,
     }),
     [
       session,
@@ -311,11 +289,8 @@ export function AuthProvider({ children }) {
       authLoading,
       signingIn,
       authError,
-      demoMode,
       signInWithGoogle,
       signOut,
-      enterDemoMode,
-      exitDemoMode,
     ]
   );
 

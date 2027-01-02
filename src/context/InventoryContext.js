@@ -11,7 +11,6 @@ import { isSupabaseConfigured, supabase } from '../config/supabase';
 import { useAuth } from './AuthContext';
 import {
   CATEGORIES as DEFAULT_CATEGORIES,
-  MOCK_PRODUCTS,
   getStockStatus,
 } from '../utils/constants';
 import {
@@ -33,55 +32,17 @@ import {
 
 const InventoryContext = createContext(null);
 
-function buildDemoOpeningBatches(list) {
-  const now = new Date().toISOString();
-  return (list || [])
-    .filter((p) => (Number(p.stock) || 0) > 0)
-    .map((p) => {
-      const qty = Math.max(1, Math.round(Number(p.stock) || 0));
-      return {
-        id: `opening-batch-${p.id}`,
-        productId: p.id,
-        purchaseId: null,
-        unitCost: Math.max(0, Number(p.price) || 0),
-        initialQty: qty,
-        remainingQty: qty,
-        source: 'opening',
-        receivedAt: now,
-        createdAt: now,
-      };
-    });
-}
+export function InventoryProvider({ children, initialSeed = null }) {
+  const { user } = useAuth();
+  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user);
 
-function buildDemoOpeningMovements(list) {
-  const now = new Date().toISOString();
-  return (list || []).map((p) => {
-    const qty = Math.max(0, Math.round(Number(p.stock) || 0));
-    return {
-      id: `opening-${p.id}`,
-      productId: p.id,
-      movementType: 'opening',
-      delta: qty,
-      prevStock: 0,
-      nextStock: qty,
-      reason: 'Opening balance',
-      note: 'Starting stock before history tracking',
-      saleId: null,
-      referenceLabel: '',
-      createdAt: now,
-    };
-  });
-}
-
-export function InventoryProvider({ children }) {
-  const { user, demoMode } = useAuth();
-  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
-
-  const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
-  const [movements, setMovements] = useState([]);
-  const [batches, setBatches] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [products, setProducts] = useState(() => initialSeed?.products || []);
+  const [categories, setCategories] = useState(
+    () => initialSeed?.categories || DEFAULT_CATEGORIES
+  );
+  const [movements, setMovements] = useState(() => initialSeed?.movements || []);
+  const [batches, setBatches] = useState(() => initialSeed?.batches || []);
+  const [loading, setLoading] = useState(() => (initialSeed ? false : true));
   const [isLive, setIsLive] = useState(false);
   const [syncError, setSyncError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -158,21 +119,16 @@ export function InventoryProvider({ children }) {
   useEffect(() => {
     if (!useCloud || !user?.id) {
       activeCloudUserRef.current = null;
-      // Instant demo mode without waiting on backend configuration
-      const timer = setTimeout(() => {
-        setProducts((prev) => (prev.length > 0 ? prev : MOCK_PRODUCTS));
-        setCategories((prev) => (prev.length > 0 ? prev : DEFAULT_CATEGORIES));
-        setMovements((prev) =>
-          prev.length > 0 ? prev : buildDemoOpeningMovements(MOCK_PRODUCTS)
-        );
-        setBatches((prev) =>
-          prev.length > 0 ? prev : buildDemoOpeningBatches(MOCK_PRODUCTS)
-        );
-        setIsLive(false);
-        setSyncError(null);
-        setLoading(false);
-      }, 280);
-      return () => clearTimeout(timer);
+      if (!initialSeed) {
+        setProducts([]);
+        setCategories(DEFAULT_CATEGORIES);
+        setMovements([]);
+        setBatches([]);
+      }
+      setIsLive(false);
+      setSyncError(null);
+      setLoading(false);
+      return undefined;
     }
 
     let mounted = true;
@@ -181,7 +137,6 @@ export function InventoryProvider({ children }) {
     const switchedUser = activeCloudUserRef.current !== activeUserId;
     activeCloudUserRef.current = activeUserId;
 
-    // Never leave demo mock rows mixed with a real signed-in account
     if (switchedUser) {
       setProducts([]);
       setCategories(DEFAULT_CATEGORIES);
@@ -1196,14 +1151,6 @@ export function InventoryProvider({ children }) {
     [useCloud, isLive, user?.id]
   );
 
-  const resetDemoData = useCallback(() => {
-    quickAdjustTrackRef.current.clear();
-    setProducts(MOCK_PRODUCTS);
-    setCategories(DEFAULT_CATEGORIES);
-    setMovements(buildDemoOpeningMovements(MOCK_PRODUCTS));
-    setBatches(buildDemoOpeningBatches(MOCK_PRODUCTS));
-  }, []);
-
   const getProductBatches = useCallback(
     (productId) =>
       sortBatchesFifo(batches.filter((b) => b.productId === productId)),
@@ -1323,7 +1270,6 @@ export function InventoryProvider({ children }) {
       updateCategory,
       deleteCategory,
       restoreCategory,
-      resetDemoData,
     }),
     [
       products,
@@ -1353,7 +1299,6 @@ export function InventoryProvider({ children }) {
       updateCategory,
       deleteCategory,
       restoreCategory,
-      resetDemoData,
     ]
   );
 

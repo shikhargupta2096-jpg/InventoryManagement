@@ -102,7 +102,7 @@ describe('SettingsScreen UI', () => {
     );
   });
 
-  test('exports CSV via Share, opens ShareCatalog and CategoryManager, and resets demo data', async () => {
+  test('exports CSV via Share, opens ShareCatalog and CategoryManager, and hides demo controls', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(<SettingsScreen navigation={navigation} />);
 
@@ -138,7 +138,7 @@ describe('SettingsScreen UI', () => {
     expect(csv).toContain('Name,SKU,Category,Wattage,Color Temp,Finish,Stock,Min Alert,Unit Price (₹),Total Value (₹)');
     expect(csv).toContain('CHN-HL-3000');
 
-    await fireEvent.press(screen.getByText('Reset Demo Data'));
-    expect(screen.getByText('Demo inventory restored to defaults')).toBeTruthy();
+    expect(screen.queryByText('Reset Demo Data')).toBeNull();
+    expect(screen.queryByText(/Demo Mode/i)).toBeNull();
   });
 });

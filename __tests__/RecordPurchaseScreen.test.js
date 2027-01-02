@@ -5,7 +5,7 @@ import RecordPurchaseScreen from '../src/screens/RecordPurchaseScreen';
 import RecordSaleScreen from '../src/screens/RecordSaleScreen';
 import ProductDetailSheet from '../src/components/ProductDetailSheet';
 import StockHistoryScreen from '../src/screens/StockHistoryScreen';
-import { MOCK_PRODUCTS } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('RecordPurchaseScreen UI, previousPrice & FIFO stock batches', () => {

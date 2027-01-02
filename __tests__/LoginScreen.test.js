@@ -13,19 +13,20 @@ function ThemeProbe() {
 }
 
 describe('LoginScreen UI & First-launch Light Theme', () => {
-  test('renders Option I Vertical Light Beam layout and handles Google / Demo actions', async () => {
+  test('renders Option 02 Linear Blade layout with Google-only sign-in and no Demo option', async () => {
     await renderWithProviders(<LoginScreen />, { waitForDemo: false });
 
-    expect(screen.getByText('LUMINA')).toBeTruthy();
+    expect(screen.getByText('Lumina')).toBeTruthy();
     expect(screen.getByText('The Designer Light Store')).toBeTruthy();
-    expect(screen.getByText('CONTINUE WITH GOOGLE')).toBeTruthy();
-    expect(screen.getByText('DEMO SHOWROOM')).toBeTruthy();
+    expect(screen.getByText('Continue with Google')).toBeTruthy();
+    expect(screen.queryByText(/Demo Showroom/i)).toBeNull();
+    expect(screen.queryByText(/Demo Mode/i)).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Continue with Google' })
     ).toBeTruthy();
     expect(
-      screen.getByRole('button', { name: 'Continue in Demo Mode' })
-    ).toBeTruthy();
+      screen.queryByRole('button', { name: 'Continue in Demo Mode' })
+    ).toBeNull();
 
     // When Supabase env vars are absent, pressing Google shows a helpful inline notice
     await fireEvent.press(

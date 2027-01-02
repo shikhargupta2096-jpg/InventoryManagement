@@ -15,9 +15,7 @@ jest.mock('../src/context/AuthContext', () => ({
   useAuth: () => ({
     isSupabaseConfigured: true,
     user: { id: 'user-1', email: 'shikhar@example.com' },
-    demoMode: false,
     signOut: mockSignOut,
-    exitDemoMode: jest.fn(),
   }),
 }));
 
@@ -64,7 +62,6 @@ jest.mock('../src/context/InventoryContext', () => ({
     refresh: mockRefresh,
     adjustStock: jest.fn(),
     setStock: jest.fn(),
-    resetDemoData: jest.fn(),
   }),
 }));
 

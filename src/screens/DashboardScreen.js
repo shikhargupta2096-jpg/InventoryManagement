@@ -161,11 +161,9 @@ export default function DashboardScreen({ navigation }) {
   const isSignedInCloud = isSupabaseConfigured && Boolean(user);
   const pillLabel = isLive
     ? 'Live'
-    : isSignedInCloud
-    ? syncError
-      ? 'Offline'
-      : 'Syncing'
-    : 'Demo';
+    : isSignedInCloud && !syncError
+    ? 'Syncing'
+    : 'Offline';
   const pillDotColor = isLive
     ? theme.colors.success
     : isSignedInCloud && syncError
@@ -249,7 +247,7 @@ export default function DashboardScreen({ navigation }) {
             <TouchableOpacity
               style={[
                 styles.syncPill,
-                isLive ? styles.syncPillLive : styles.syncPillDemo,
+                isLive ? styles.syncPillLive : styles.syncPillOffline,
               ]}
               activeOpacity={0.75}
               onPress={() => {
@@ -688,7 +686,7 @@ const createStyles = (theme) =>
       borderRadius: theme.borderRadius.pill,
       borderWidth: 1,
     },
-    syncPillDemo: {
+    syncPillOffline: {
       backgroundColor: theme.colors.surface,
       borderColor: theme.colors.border,
     },

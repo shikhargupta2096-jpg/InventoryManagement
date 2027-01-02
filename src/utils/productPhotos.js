@@ -58,14 +58,14 @@ export async function pickProductPhoto(source = 'library') {
 
 /**
  * Uploads a local picked image to Supabase Storage under `<userId>/<sku>-<ts>.jpg`.
- * Returns the public URL (or keeps the local URI in Demo Mode when unauthenticated).
+ * Returns the public URL (or keeps the local URI when unauthenticated/offline).
  */
 export async function uploadProductPhoto({ uri, sku, userId }) {
   const cleanUri = String(uri || '').trim();
   if (!cleanUri) return null;
   if (isRemotePhotoUrl(cleanUri)) return cleanUri;
 
-  // Demo Mode / unconfigured backend keeps the local file URI for preview
+  // Unauthenticated / unconfigured environment keeps the local file URI
   if (!isSupabaseConfigured || !supabase || !userId) {
     return cleanUri;
   }

@@ -40,7 +40,7 @@ function csvEscape(val) {
 
 export default function SettingsScreen({ navigation }) {
   const { theme, mode, setMode } = useTheme();
-  const { isSupabaseConfigured, user, signOut, exitDemoMode } = useAuth();
+  const { isSupabaseConfigured, user, signOut } = useAuth();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     currency,
@@ -59,7 +59,7 @@ export default function SettingsScreen({ navigation }) {
   useEffect(() => {
     setMarkupDraft(String(quoteMarkup));
   }, [quoteMarkup]);
-  const { products, categories, isLive, loading, syncError, stats, refresh, resetDemoData } =
+  const { products, categories, isLive, loading, syncError, stats, refresh } =
     useInventory();
   const { showToast } = useToast();
 
@@ -154,17 +154,6 @@ export default function SettingsScreen({ navigation }) {
         tone: 'danger',
       });
     }
-  };
-
-  const handleResetDemo = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(
-      () => {}
-    );
-    resetDemoData();
-    showToast({
-      message: 'Demo inventory restored to defaults',
-      tone: 'success',
-    });
   };
 
   const handleSignOut = () => {
@@ -592,13 +581,9 @@ export default function SettingsScreen({ navigation }) {
               <Text style={styles.rowTitle}>
                 {isLive
                   ? 'Supabase Cloud (Live)'
-                  : isSupabaseConfigured && user
-                  ? loading
-                    ? 'Connecting to Supabase...'
-                    : 'Cloud Sync Offline'
-                  : isSupabaseConfigured
-                  ? 'Demo Mode (Not Signed In)'
-                  : 'Local Demo Mode'}
+                  : isSupabaseConfigured && user && loading
+                  ? 'Connecting to Supabase...'
+                  : 'Cloud Sync Offline'}
               </Text>
               <Text style={styles.rowSubtitle}>
                 {isLive
@@ -612,9 +597,7 @@ export default function SettingsScreen({ navigation }) {
                     ]
                       .filter(Boolean)
                       .join(' · ')
-                  : isSupabaseConfigured
-                  ? 'Sign in with Google to sync your private cloud database.'
-                  : 'Add EXPO_PUBLIC_SUPABASE_* keys to .env to enable Google sign-in & cloud sync.'}
+                  : 'Sign in with Google to sync your private cloud database.'}
               </Text>
             </View>
           </View>
@@ -671,62 +654,6 @@ export default function SettingsScreen({ navigation }) {
                   </Text>
                   <Text style={styles.rowSubtitle}>
                     Keep your data saved &amp; switch Google accounts
-                  </Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-          </>
-        ) : isSupabaseConfigured ? (
-          <>
-            <View style={styles.divider} />
-            <TouchableOpacity
-              style={styles.row}
-              activeOpacity={0.7}
-              onPress={() => {
-                Haptics.selectionAsync().catch(() => {});
-                navigation.goBack();
-                exitDemoMode();
-              }}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.iconTile}>
-                  <Ionicons
-                    name="logo-google"
-                    size={16}
-                    color={theme.colors.primary}
-                  />
-                </View>
-                <View>
-                  <Text style={styles.rowTitle}>Sign In with Google</Text>
-                  <Text style={styles.rowSubtitle}>
-                    Connect your Supabase cloud inventory
-                  </Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-          </>
-        ) : null}
-
-        {!isLive && !(isSupabaseConfigured && user) ? (
-          <>
-            <View style={styles.divider} />
-            <TouchableOpacity
-              style={styles.row}
-              activeOpacity={0.7}
-              onPress={handleResetDemo}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.iconTile}>
-                  <Ionicons
-                    name="refresh-outline"
-                    size={17}
-                    color={theme.colors.warning}
-                  />
-                </View>
-                <View>
-                  <Text style={styles.rowTitle}>Reset Demo Data</Text>
-                  <Text style={styles.rowSubtitle}>
-                    Restore default sample fixtures & categories
                   </Text>
                 </View>
               </View>

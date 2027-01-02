@@ -3,7 +3,7 @@ import { Alert } from 'react-native';
 import { fireEvent, screen } from '@testing-library/react-native';
 import PurchaseHistoryScreen from '../src/screens/PurchaseHistoryScreen';
 import RecordPurchaseScreen from '../src/screens/RecordPurchaseScreen';
-import { MOCK_PRODUCTS } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('PurchaseHistoryScreen UI', () => {

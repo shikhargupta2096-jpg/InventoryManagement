@@ -2,11 +2,11 @@ import React from 'react';
 import { fireEvent, screen } from '@testing-library/react-native';
 import StockHistoryScreen from '../src/screens/StockHistoryScreen';
 import RecordSaleScreen from '../src/screens/RecordSaleScreen';
-import { MOCK_PRODUCTS } from '../src/utils/constants';
+import { MOCK_PRODUCTS } from './fixtures';
 import { createMockNavigation, renderWithProviders } from './test-utils';
 
 describe('StockHistoryScreen UI', () => {
-  test('renders opening balance for existing demo product', async () => {
+  test('renders opening balance for existing product', async () => {
     const navigation = createMockNavigation();
     const target = MOCK_PRODUCTS[1];
 

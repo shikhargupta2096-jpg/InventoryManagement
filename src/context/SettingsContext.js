@@ -27,8 +27,8 @@ const STORAGE_KEY_BUSINESS_PROFILE = '@lighting_inventory_business_profile';
 const SettingsContext = createContext(null);
 
 export function SettingsProvider({ children }) {
-  const { user, demoMode } = useAuth();
-  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user) && !demoMode;
+  const { user } = useAuth();
+  const useCloud = isSupabaseConfigured && Boolean(supabase) && Boolean(user);
 
   const [currency, setCurrencyState] = useState(DEFAULT_CURRENCY);
   const [defaultMinStock, setDefaultMinStockState] = useState(5);

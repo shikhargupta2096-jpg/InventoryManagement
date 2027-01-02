@@ -2,7 +2,7 @@
 
 Mobile inventory, billing, and showroom management app for **LUMINA The Designer Light Store**, built with React Native and Expo (**SDK 58**).
 
-> **Status:** Active Alpha. Full interactive UI, dual themes, Google Sign-In via **Supabase Auth**, real-time Postgres sync, fixture photo uploads via Supabase Storage, customer **Catalog PDF** sharing, multi-item **Sales & GST Invoice PDF** billing, and per-product **Stock History** are complete. Falls back cleanly to in-memory **Demo Mode** when Supabase credentials are not configured.
+> **Status:** Active Alpha. Full interactive UI, dual themes, Google Sign-In via **Supabase Auth**, real-time Postgres sync, fixture photo uploads via Supabase Storage, customer **Catalog PDF** sharing, multi-item **Sales & GST Invoice PDF** billing, and per-product **Stock History** are complete. Requires **Google Sign-In** with Supabase credentials configured.
 
 ## Key Features
 - **Dual Themes with Persistence:** **Minimal Dark** (`#0A0A0A`) and **Warm Showroom Light** (`#F7F5F0`) with monochrome ink controls, warm amber reserved strictly for low-stock warnings and Kelvin lighting glows, and a 3-state **Dark / Light / Auto** toggle persisted via AsyncStorage.
@@ -20,8 +20,8 @@ Mobile inventory, billing, and showroom management app for **LUMINA The Designer
   - Multi-item **Record Sale** cart pre-filled at Quote Markup with editable sold rate per line, flat/`%` bill discount, optional **GST** (OFF by default; `CGST + SGST` or inter-state `IGST`), payment mode (`Cash` / `UPI` / `Card` / `Bank`), payment status (`Paid` / `Pending`), optional customer details + GSTIN, and backorder confirmation.
   - Tracks **cost price snapshot** internally for accurate profit (excl. GST) while ensuring customer PDFs never print cost, profit, or markup %.
   - **Sales History** with search (customer, phone, invoice `#`, fixture/SKU), **`‹ Month Year ›` / `All Time`** period switcher, dynamic Revenue/Profit/Pending totals, **Mark Paid / Pending**, **Void Sale** (restores exact `deducted_qty`), and **Share Invoice PDF** reshare.
-- **Supabase Cloud Sync & Demo Mode:** Google OAuth (PKCE), RLS-scoped Realtime sync for `products`, `categories`, `user_settings`, `sales`, `sale_items`, and `stock_movements`, plus **Live / Syncing / Offline** status and **Retry Sync**.
-- **Configurable Categories & Settings:** Add/rename/edit/delete categories with icon picker and Undo toasts, persistent currency (`₹ INR` default with `en-IN` grouping, `$ USD`, `€ EUR`), default min-stock threshold, showroom **Business Profile** (name, phone, address, optional store GSTIN), CSV export, and Demo reset.
+- **Supabase Cloud Sync:** Google OAuth (PKCE), RLS-scoped Realtime sync for `products`, `categories`, `user_settings`, `sales`, `sale_items`, and `stock_movements`, plus **Live / Syncing / Offline** status and **Retry Sync**.
+- **Configurable Categories & Settings:** Add/rename/edit/delete categories with icon picker and Undo toasts, persistent currency (`₹ INR` default with `en-IN` grouping, `$ USD`, `€ EUR`), default min-stock threshold, showroom **Business Profile** (name, phone, address, optional store GSTIN), and CSV export.
 
 > **PDF Storage Note:** Generated catalog and invoice PDFs are **not** uploaded to Supabase. They are written to the device's temporary cache (`Paths.cache`) for Android's share sheet and regenerated fresh from saved database records whenever you reshare them.
 
@@ -39,14 +39,14 @@ App.js                                    # Root providers, auth gate, floating 
 src/
   config/supabase.js                      # Env-driven Supabase client (PKCE + AsyncStorage)
   context/
-    AuthContext.js                        # Google OAuth session & Demo Mode control
+    AuthContext.js                        # Google OAuth session management
     InventoryContext.js                   # Products, categories, stock movements & Realtime sync
     SalesContext.js                       # Sales CRUD, monthly summary, void restore & Realtime
     SettingsContext.js                    # Currency, markup, business profile, GSTIN & cloud sync
     ThemeContext.js                       # Dark / Light / Auto state + AsyncStorage
     ToastContext.js                       # Floating toast notifications with Undo actions
   screens/
-    LoginScreen.js                        # Google Sign-In + continue in Demo Mode
+    LoginScreen.js                        # Google Sign-In (Option 02 Linear Blade Pendant)
     DashboardScreen.js                    # KPIs, Monthly Sales card, Needs Attention & By Category
     InventoryListScreen.js                # Search, category chips, sort, List/Grid & Catalog PDF entry
     AlertsScreen.js                       # All / Out / Low stock triage tab
@@ -69,7 +69,7 @@ src/
     AnimatedNumber.js, AnimatedProgressBar.js, SkeletonList.js, EmptyState.js
   utils/
     theme.js                              # Minimal Dark & Warm Showroom Light design tokens
-    constants.js                          # Currencies, Kelvin metadata, helpers & demo seed data
+    constants.js                          # Currencies, Kelvin metadata & inventory helpers
     supabaseMappers.js                    # snake_case <-> camelCase DB row mappers
     productPhotos.js                      # Hermes-safe binary photo upload to fixture-photos bucket
     catalogPdf.js                         # A4 customer catalog HTML/PDF generator & share helper
@@ -84,8 +84,7 @@ __tests__/                                # Jest + RNTL unit & screen test suite
 npm install
 npx expo start --clear
 ```
-- **Local Demo Mode** works out of the box with sample lighting fixtures, opening stock balances, and local billing (no `.env` needed).
-- **Tests:** Run `npm test` (23 suites covering math, mappers, PDF builders, photos, sync status, and UI flows).
+- **Tests:** Run `npm test` (unit & screen suites covering math, mappers, PDF builders, photos, sync status, and UI flows).
 
 ## Supabase Setup (Optional)
 1. Copy `.env.example` to `.env` (gitignored) and fill in your project keys:
