@@ -83,5 +83,8 @@ describe('InventoryListScreen UI', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('ShareCatalog', {
       initialCategory: 'Fixture',
     });
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('Settings');
   });
 });

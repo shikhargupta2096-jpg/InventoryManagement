@@ -37,5 +37,8 @@ describe('AlertsScreen UI', () => {
 
     expect(screen.getByText('Halo Linear LED Chandelier')).toBeTruthy();
     expect(screen.queryByText('Smart Dimmer Driver 120W')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Open settings' }));
+    expect(navigation.navigate).toHaveBeenCalledWith('Settings');
   });
 });
