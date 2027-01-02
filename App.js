@@ -243,7 +243,7 @@ export default function App() {
   });
 
   if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: '#0A0A0A' }} />;
+    return <View style={{ flex: 1, backgroundColor: '#F7F5F0' }} />;
   }
 
   return (

@@ -84,7 +84,7 @@ export function fromDbSettings(row) {
   const markup = Number(row.quote_markup);
   const themeMode = ['dark', 'light', 'system'].includes(row.theme_mode)
     ? row.theme_mode
-    : 'dark';
+    : 'light';
 
   return {
     currency,

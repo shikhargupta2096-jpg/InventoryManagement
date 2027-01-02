@@ -36,16 +36,23 @@ describe('SettingsScreen UI', () => {
     const navigation = createMockNavigation();
     await renderWithProviders(<SettingsScreen navigation={navigation} />);
 
-    await fireEvent.press(screen.getByText('Light'));
+    // App defaults to Light on first launch; switch Dark -> Auto -> Light
+    await fireEvent.press(screen.getByText('Dark'));
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(
       '@lighting_inventory_theme_mode',
-      'light'
+      'dark'
     );
 
     await fireEvent.press(screen.getByText('Auto'));
     expect(AsyncStorage.setItem).toHaveBeenCalledWith(
       '@lighting_inventory_theme_mode',
       'system'
+    );
+
+    await fireEvent.press(screen.getByText('Light'));
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith(
+      '@lighting_inventory_theme_mode',
+      'light'
     );
   });
 

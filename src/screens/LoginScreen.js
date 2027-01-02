@@ -14,10 +14,16 @@ import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { DEFAULT_BUSINESS_PROFILE, hexToRgba } from '../utils/constants';
 
+const BRAND_PARTS = DEFAULT_BUSINESS_PROFILE.name.trim().split(/\s+/);
+const BRAND_HEADLINE = BRAND_PARTS[0] || 'LUMINA';
+const BRAND_TAGLINE = BRAND_PARTS.slice(1).join(' ');
+
 export default function LoginScreen() {
   const { theme } = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { signingIn, authError, signInWithGoogle, enterDemoMode } = useAuth();
+
+  const accentHex = theme.isDark ? '#F5B014' : '#D97706';
 
   const handleGooglePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -30,160 +36,191 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={styles.container}>
-        {/* Minimal ambient brand hero */}
-        <View style={styles.hero}>
-          <View style={styles.emblemWrap}>
+    <View style={styles.root}>
+      {/* Background vertical light shaft — strictly behind SafeAreaView, zero elevation */}
+      <View pointerEvents="none" style={styles.beamLayer}>
+        <LinearGradient
+          colors={[
+            hexToRgba(accentHex, theme.isDark ? 0.30 : 0.22),
+            hexToRgba(accentHex, theme.isDark ? 0.09 : 0.07),
+            hexToRgba(accentHex, 0),
+          ]}
+          locations={[0, 0.44, 0.85]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={styles.beamShaft}
+        />
+        <View style={[styles.apertureCap, { backgroundColor: accentHex }]} />
+      </View>
+
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.container}>
+          {/* Illuminated vertical monogram centerpiece */}
+          <View style={styles.hero}>
             <LinearGradient
-              pointerEvents="none"
               colors={[
-                hexToRgba('#F5B014', theme.isDark ? 0.24 : 0.16),
-                hexToRgba('#F5B014', 0),
+                hexToRgba(accentHex, 0),
+                hexToRgba(accentHex, theme.isDark ? 0.72 : 0.58),
               ]}
               start={{ x: 0.5, y: 0 }}
               end={{ x: 0.5, y: 1 }}
-              style={StyleSheet.absoluteFill}
+              style={styles.hairlineTop}
             />
-            <Ionicons
-              name="sunny-outline"
-              size={34}
-              color={theme.isDark ? '#F5B014' : '#B45309'}
-            />
-            <View
-              pointerEvents="none"
-              style={[
-                styles.kelvinBar,
-                { backgroundColor: theme.isDark ? '#F5B014' : '#B45309' },
+
+            <Text style={styles.brandHeadline}>{BRAND_HEADLINE}</Text>
+
+            {BRAND_TAGLINE ? (
+              <Text style={styles.brandTagline}>{BRAND_TAGLINE}</Text>
+            ) : null}
+
+            <LinearGradient
+              colors={[
+                hexToRgba(accentHex, theme.isDark ? 0.55 : 0.45),
+                hexToRgba(accentHex, 0),
               ]}
+              start={{ x: 0.5, y: 0 }}
+              end={{ x: 0.5, y: 1 }}
+              style={styles.hairlineBottom}
             />
           </View>
 
-          <Text style={styles.eyebrow}>INVENTORY &amp; QUOTES</Text>
-          <Text style={styles.brandName}>{DEFAULT_BUSINESS_PROFILE.name}</Text>
-          <Text style={styles.subtitle}>
-            Sign in with Google to sync your lighting catalog, stock alerts,
-            quote markup, and PDF brochures securely across devices.
-          </Text>
-        </View>
+          {/* Sharp architectural bottom actions */}
+          <View style={styles.actions}>
+            {authError ? (
+              <View style={styles.errorBox}>
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={16}
+                  color={theme.colors.danger}
+                />
+                <Text style={styles.errorText}>{authError}</Text>
+              </View>
+            ) : null}
 
-        {/* Actions */}
-        <View style={styles.actions}>
-          {authError ? (
-            <View style={styles.errorBox}>
-              <Ionicons
-                name="alert-circle-outline"
-                size={16}
-                color={theme.colors.danger}
-              />
-              <Text style={styles.errorText}>{authError}</Text>
+            <TouchableOpacity
+              style={[styles.googleBtn, signingIn && styles.googleBtnDisabled]}
+              activeOpacity={0.84}
+              disabled={signingIn}
+              onPress={handleGooglePress}
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+            >
+              {signingIn ? (
+                <ActivityIndicator
+                  size="small"
+                  color={theme.colors.textInverse}
+                />
+              ) : (
+                <Ionicons
+                  name="logo-google"
+                  size={17}
+                  color={theme.colors.textInverse}
+                />
+              )}
+              <Text style={styles.googleBtnText}>
+                {signingIn ? 'SIGNING IN...' : 'CONTINUE WITH GOOGLE'}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={styles.orRow}>
+              <View style={styles.orLine} />
+              <Text style={styles.orText}>or</Text>
+              <View style={styles.orLine} />
             </View>
-          ) : null}
 
-          <TouchableOpacity
-            style={[styles.googleBtn, signingIn && styles.googleBtnDisabled]}
-            activeOpacity={0.84}
-            disabled={signingIn}
-            onPress={handleGooglePress}
-            accessibilityRole="button"
-            accessibilityLabel="Continue with Google"
-          >
-            {signingIn ? (
-              <ActivityIndicator size="small" color={theme.colors.textInverse} />
-            ) : (
-              <Ionicons
-                name="logo-google"
-                size={18}
-                color={theme.colors.textInverse}
-              />
-            )}
-            <Text style={styles.googleBtnText}>
-              {signingIn ? 'Signing in...' : 'Continue with Google'}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.demoBtn}
-            activeOpacity={0.72}
-            disabled={signingIn}
-            onPress={handleDemoPress}
-            accessibilityRole="button"
-            accessibilityLabel="Continue in Demo Mode"
-          >
-            <Text style={styles.demoBtnText}>Continue in Demo Mode</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.footnote}>
-            Each Google account retains its own private cloud database.
-          </Text>
+            <TouchableOpacity
+              style={styles.demoBtn}
+              activeOpacity={0.72}
+              disabled={signingIn}
+              onPress={handleDemoPress}
+              accessibilityRole="button"
+              accessibilityLabel="Continue in Demo Mode"
+            >
+              <Text style={styles.demoBtnText}>DEMO SHOWROOM</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const createStyles = (theme) =>
   StyleSheet.create({
-    safeArea: {
+    root: {
       flex: 1,
       backgroundColor: theme.colors.background,
     },
-    container: {
-      flex: 1,
-      justifyContent: 'space-between',
-      paddingHorizontal: theme.spacing.l,
-      paddingTop: 56,
-      paddingBottom: 28,
-    },
-    hero: {
-      alignItems: 'center',
-    },
-    emblemWrap: {
-      width: 78,
-      height: 78,
-      borderRadius: 22,
-      backgroundColor: theme.colors.surface,
-      borderWidth: 1,
-      borderColor: theme.colors.borderStrong,
-      alignItems: 'center',
-      justifyContent: 'center',
-      overflow: 'hidden',
-      position: 'relative',
-      marginBottom: 24,
-    },
-    kelvinBar: {
+    beamLayer: {
       position: 'absolute',
+      top: 0,
       left: 0,
       right: 0,
       bottom: 0,
-      height: 3,
+      alignItems: 'center',
+      zIndex: 0,
     },
-    eyebrow: {
-      color: theme.colors.textTertiary,
+    beamShaft: {
+      width: 152,
+      flex: 1,
+    },
+    apertureCap: {
+      position: 'absolute',
+      top: 0,
+      width: 54,
+      height: 3.5,
+      borderBottomLeftRadius: 6,
+      borderBottomRightRadius: 6,
+    },
+    safeArea: {
+      flex: 1,
+      backgroundColor: 'transparent',
+      zIndex: 1,
+    },
+    container: {
+      flex: 1,
+      width: '100%',
+      justifyContent: 'space-between',
+      paddingHorizontal: theme.spacing.l,
+      paddingTop: 32,
+      paddingBottom: 28,
+    },
+    hero: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    hairlineTop: {
+      width: 1,
+      height: 48,
+      marginBottom: 22,
+    },
+    brandHeadline: {
+      color: theme.colors.text,
+      fontSize: 32,
+      fontFamily: theme.fonts.bold,
+      letterSpacing: 8,
+      paddingLeft: 8,
+      textAlign: 'center',
+    },
+    brandTagline: {
+      color: theme.colors.textSecondary,
       fontSize: 11,
       fontFamily: theme.fonts.semibold,
-      letterSpacing: 1.4,
-      marginBottom: 8,
-    },
-    brandName: {
-      color: theme.colors.text,
-      fontSize: 26,
-      fontFamily: theme.fonts.bold,
-      letterSpacing: -0.6,
+      letterSpacing: 2.2,
+      textTransform: 'uppercase',
       textAlign: 'center',
-      lineHeight: 32,
-      marginBottom: 12,
+      marginTop: 12,
+      paddingHorizontal: 12,
     },
-    subtitle: {
-      color: theme.colors.textSecondary,
-      fontSize: 13.5,
-      fontFamily: theme.fonts.regular,
-      textAlign: 'center',
-      lineHeight: 20,
-      maxWidth: 320,
+    hairlineBottom: {
+      width: 1,
+      height: 48,
+      marginTop: 22,
     },
     actions: {
-      gap: 10,
+      width: '100%',
+      gap: 12,
     },
     errorBox: {
       flexDirection: 'row',
@@ -192,10 +229,10 @@ const createStyles = (theme) =>
       backgroundColor: theme.colors.dangerMuted,
       borderWidth: 1,
       borderColor: theme.colors.dangerBorder,
-      borderRadius: theme.borderRadius.m,
+      borderRadius: 8,
       paddingHorizontal: 12,
       paddingVertical: 10,
-      marginBottom: 4,
+      marginBottom: 2,
     },
     errorText: {
       flex: 1,
@@ -210,7 +247,7 @@ const createStyles = (theme) =>
       justifyContent: 'center',
       gap: 10,
       backgroundColor: theme.colors.primary,
-      borderRadius: theme.borderRadius.m,
+      borderRadius: 8,
       paddingVertical: 15,
     },
     googleBtnDisabled: {
@@ -218,28 +255,38 @@ const createStyles = (theme) =>
     },
     googleBtnText: {
       color: theme.colors.textInverse,
-      fontSize: 15,
+      fontSize: 12.5,
       fontFamily: theme.fonts.bold,
+      letterSpacing: 1.1,
+    },
+    orRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    orLine: {
+      flex: 1,
+      height: 1,
+      backgroundColor: theme.colors.border,
+    },
+    orText: {
+      color: theme.colors.textTertiary,
+      fontSize: 12,
+      fontFamily: theme.fonts.regular,
     },
     demoBtn: {
       alignItems: 'center',
       justifyContent: 'center',
-      paddingVertical: 12,
-      borderRadius: theme.borderRadius.m,
+      paddingVertical: 13,
+      borderRadius: 8,
       backgroundColor: theme.colors.surface,
       borderWidth: 1,
-      borderColor: theme.colors.border,
+      borderColor: theme.colors.borderStrong,
     },
     demoBtnText: {
-      color: theme.colors.textSecondary,
-      fontSize: 13.5,
+      color: theme.colors.text,
+      fontSize: 12,
       fontFamily: theme.fonts.semibold,
-    },
-    footnote: {
-      color: theme.colors.textTertiary,
-      fontSize: 11.5,
-      fontFamily: theme.fonts.regular,
-      textAlign: 'center',
-      marginTop: 6,
+      letterSpacing: 1.1,
     },
   });

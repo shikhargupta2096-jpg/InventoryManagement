@@ -11,13 +11,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { darkTheme, lightTheme } from '../utils/theme';
 
 const STORAGE_KEY = '@lighting_inventory_theme_mode';
-const CYCLE_ORDER = ['dark', 'light', 'system'];
+const CYCLE_ORDER = ['light', 'dark', 'system'];
 
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
   const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState('dark');
+  const [mode, setModeState] = useState('light');
 
   useEffect(() => {
     let mounted = true;

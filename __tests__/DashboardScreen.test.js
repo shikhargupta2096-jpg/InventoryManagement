@@ -64,19 +64,19 @@ describe('DashboardScreen UI', () => {
     );
   });
 
-  test('cycles theme mode Dark -> Light -> Auto -> Dark', async () => {
+  test('cycles theme mode Light -> Dark -> Auto -> Light', async () => {
     const navigation = createMockNavigation();
     await renderWithProviders(<DashboardScreen navigation={navigation} />);
-
-    const darkBtn = screen.getByRole('button', {
-      name: 'Theme mode: Dark. Tap to switch.',
-    });
-    await fireEvent.press(darkBtn);
 
     const lightBtn = screen.getByRole('button', {
       name: 'Theme mode: Light. Tap to switch.',
     });
     await fireEvent.press(lightBtn);
+
+    const darkBtn = screen.getByRole('button', {
+      name: 'Theme mode: Dark. Tap to switch.',
+    });
+    await fireEvent.press(darkBtn);
 
     expect(screen.getByText('Auto')).toBeTruthy();
     const autoBtn = screen.getByRole('button', {
@@ -85,7 +85,7 @@ describe('DashboardScreen UI', () => {
     await fireEvent.press(autoBtn);
 
     expect(
-      screen.getByRole('button', { name: 'Theme mode: Dark. Tap to switch.' })
+      screen.getByRole('button', { name: 'Theme mode: Light. Tap to switch.' })
     ).toBeTruthy();
   });
 });
